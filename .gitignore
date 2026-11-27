@@ -19,3 +19,6 @@ test-results/
 
 # Shared app data saved by the local dev server (on Azure it lives in /home/data)
 /.data/
+
+# Local data backups (employee data) - never commit
+.data-backup*/

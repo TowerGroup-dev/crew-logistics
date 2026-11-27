@@ -607,3 +607,60 @@ export function groupProjectsBySite(projects: PlanningProject[]): { site: string
     .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
     .map((site) => ({ site, projects: map.get(site)! }));
 }
+
+/** People still to name on jobs at one site that week (needed minus named, never below 0). */
+export function stillToNameForWeek(
+  projects: PlanningProject[],
+  site: string,
+  week: string,
+  status: PlanningStatus,
+): number {
+  let total = 0;
+  for (const project of projects) {
+    if (project.status !== status || project.site.trim() !== site) continue;
+    const needed = crewForWeek(project, week);
+    if (needed > 0) total += Math.max(0, needed - (project.crew?.length ?? 0));
+  }
+  return total;
+}
+
+function sharesAWeek(a: PlanningProject, b: PlanningProject): boolean {
+  for (const phase of a.phases) {
+    if (phase.crew <= 0) continue;
+    for (let week = mondayOf(phase.from); week <= phase.to; week = addDays(week, 7)) {
+      if (crewForWeek(b, week) > 0) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Signed work comes first: signed (Contracted) jobs this person is already on that run
+ * the same weeks as `project`. Empty unless `project` itself is not Contracted.
+ */
+export function signedJobsInTheWay(
+  projects: PlanningProject[],
+  personId: string,
+  project: Pick<PlanningProject, "id" | "status" | "phases">,
+): string[] {
+  if (project.status === "Contracted" || project.status === "Lost") return [];
+  return projects
+    .filter(
+      (row) =>
+        row.id !== project.id &&
+        row.status === "Contracted" &&
+        (row.crew ?? []).some((member) => member.personId === personId) &&
+        sharesAWeek(project as PlanningProject, row),
+    )
+    .map((row) => row.name);
+}
+
+/** Person ids already placed on a live (not Lost) job that runs that week. */
+export function placedPeopleForWeek(projects: PlanningProject[], week: string): Set<string> {
+  const out = new Set<string>();
+  for (const project of projects) {
+    if (project.status === "Lost" || crewForWeek(project, week) <= 0) continue;
+    for (const member of project.crew ?? []) out.add(member.personId);
+  }
+  return out;
+}

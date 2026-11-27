@@ -80,3 +80,30 @@ describe("crew order", () => {
     ]);
   });
 });
+
+describe("placement helpers", () => {
+  it("still to name, signed beats pending, free people, mix", async () => {
+    const lib = await import("@/lib/crew-workforce-planning");
+    const { crewMixLabel } = await import("@/lib/crew-planning-history");
+    const all = lib.projectsForYear(lib.ensureYearSeeded(lib.emptyPlanningBook(), 2027).book, 2027);
+    const sam = { personId: "p1", name: "Sam", role: "Operator" };
+    const ann = { personId: "p2", name: "Ann", role: "Manager" };
+    const projects = all.map((row) =>
+      row.name === "WTP - Civil" ? { ...row, crew: [sam, ann] } : row.name === "Daycare - Pile" ? { ...row, crew: [sam] } : row,
+    );
+    // Pond Inlet, week of 14 Jun: WTP Civil needs 12 (2 named) → 10 still to name on signed work.
+    expect(lib.stillToNameForWeek(projects, "Pond Inlet", "2027-06-14", "Contracted")).toBe(10);
+    // Daycare - Pile (pending, 5) with Sam named → 4 more if pending won.
+    expect(lib.stillToNameForWeek(projects, "Pond Inlet", "2027-06-14", "Pending")).toBe(4);
+    const daycare = projects.find((row) => row.name === "Daycare - Pile")!;
+    expect(lib.signedJobsInTheWay(projects, "p1", daycare)).toEqual(["WTP - Civil"]);
+    const wtp = projects.find((row) => row.name === "WTP - Civil")!;
+    expect(lib.signedJobsInTheWay(projects, "p1", wtp)).toEqual([]);
+    const placed = lib.placedPeopleForWeek(projects, "2027-06-14");
+    expect(placed.has("p1") && placed.has("p2")).toBe(true);
+    expect(lib.placedPeopleForWeek(projects, "2027-01-04").size).toBe(0);
+    expect(crewMixLabel(["Labourer", "Manager", "Operator/Truck Driver", "Labourer"])).toBe(
+      "1 Manager · 1 Operator · 2 Labourers",
+    );
+  });
+});

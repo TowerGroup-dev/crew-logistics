@@ -77,3 +77,15 @@ export function roleRank(role: string | null | undefined): number {
   if (/labou?r/.test(key)) return 5;
   return 6;
 }
+
+const ROLE_GROUPS = ["Manager", "Foreman", "Surveyor", "Mechanic", "Operator", "Labourer", "Other"];
+
+/** "1 Manager · 6 Operators · 4 Labourers", in role order. */
+export function crewMixLabel(roles: string[]): string {
+  const counts = new Array(ROLE_GROUPS.length).fill(0) as number[];
+  for (const role of roles) counts[roleRank(role)] += 1;
+  return counts
+    .map((count, index) => (count ? `${count} ${ROLE_GROUPS[index]}${count > 1 ? "s" : ""}` : ""))
+    .filter(Boolean)
+    .join(" · ");
+}

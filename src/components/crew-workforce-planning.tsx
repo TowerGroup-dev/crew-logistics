@@ -5,12 +5,15 @@ import { Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { addDays, formatMedium } from "@/lib/dates";
 import { CrewConfirmDialog } from "@/components/crew-confirm-dialog";
-import { buildSiteHistory, daysAtSite, firstNameOf, roleRank, type PersonSiteHistory } from "@/lib/crew-planning-history";
+import { buildSiteHistory, crewMixLabel, daysAtSite, firstNameOf, roleRank, type PersonSiteHistory } from "@/lib/crew-planning-history";
 import type { CrewPerson } from "@/lib/crew-schedule";
 import {
   crewForWeek,
   groupProjectsBySite,
   crewClashWeeks,
+  placedPeopleForWeek,
+  signedJobsInTheWay,
+  stillToNameForWeek,
   mondayOf,
   PLANNING_ROLE_SUGGESTIONS,
   projectPeakCrew,
@@ -143,6 +146,8 @@ export function CrewWorkforcePlanningPanel({
     [people, historyYear],
   );
   const [askDelete, setAskDelete] = useState<PlanningProject | null>(null);
+  /** Monday whose "who is free" panel is open. */
+  const [weekPanel, setWeekPanel] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
   const [filterLocation, setFilterLocation] = useState("");
   const [filterSite, setFilterSite] = useState("");
@@ -256,6 +261,16 @@ export function CrewWorkforcePlanningPanel({
     return best && best.total > 0 ? best : null;
   }, [demand]);
   const scaleMax = Math.max(1, ...demand.map((row) => row.total));
+  /** Sites with signed or pending work this year, for the "still to name" rows. */
+  const gapSites = useMemo(() => {
+    const set = new Set<string>();
+    for (const row of projects) {
+      if ((row.status === "Contracted" || row.status === "Pending") && row.site.trim() && row.phases.length) {
+        set.add(row.site.trim());
+      }
+    }
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [projects]);
 
   /** Month label spans across the week columns. */
   const monthSpans = useMemo(() => {
@@ -503,17 +518,22 @@ export function CrewWorkforcePlanningPanel({
             {/* Week row */}
             <div className="relative grid border-b border-border" style={gridStyle}>
               <div className="pb-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-                Week of
+                Week of <span className="normal-case tracking-normal">(click for who is free)</span>
               </div>
               {weeks.map((week) => (
-                <div
+                <button
+                  type="button"
                   key={week}
-                  className="relative pb-2 pl-1 text-left text-[0.65rem] text-muted-foreground tabular-nums"
-                  title={`Week of Monday ${formatMedium(week)}`}
+                  onClick={() => setWeekPanel(week)}
+                  className={cn(
+                    "relative pb-2 pl-1 text-left text-[0.65rem] tabular-nums hover:bg-muted hover:text-foreground",
+                    weekPanel === week ? "bg-stone-900 font-semibold text-white" : "text-muted-foreground",
+                  )}
+                  title={`Week of Monday ${formatMedium(week)}: click to see who is free`}
                 >
                   {Number(week.slice(8, 10))}
                   <span className="absolute bottom-0 left-0 h-2 w-px bg-stone-500" aria-hidden />
-                </div>
+                </button>
               ))}
             </div>
 
@@ -566,7 +586,7 @@ export function CrewWorkforcePlanningPanel({
                               named >= peakCrew ? "font-semibold text-emerald-800" : "text-muted-foreground",
                               openCrew.has(project.id) && "bg-muted text-foreground",
                             )}
-                            title={`${named} of ${peakCrew} people named. Click to type names.`}
+                            title={`${named} of ${peakCrew} people named${named ? `: ${crewMixLabel((project.crew ?? []).map((m) => m.role))}` : ""}. Click to type names.`}
                           >
                             {named}/{peakCrew}
                           </button>
@@ -737,6 +757,51 @@ export function CrewWorkforcePlanningPanel({
                     </div>
                   ))}
                 </div>
+
+                {/* Still to name, by site */}
+                <div className="mt-4 grid border-t border-border pt-2" style={gridStyle}>
+                  <div className="pr-3">
+                    <p className="text-sm font-semibold">Still to name</p>
+                    <p className="text-[0.7rem] text-muted-foreground">People needed minus people named</p>
+                  </div>
+                </div>
+                {gapSites.map((site) => (
+                  <Fragment key={site}>
+                    <div className="grid h-6 items-center" style={gridStyle}>
+                      <div className="truncate pr-3 text-[0.7rem] font-medium">{site} · signed</div>
+                      {weeks.map((week) => {
+                        const short = stillToNameForWeek(yearProjects, site, week, "Contracted");
+                        return (
+                          <div
+                            key={week}
+                            className={cn(
+                              "mx-px rounded-sm text-center text-[0.65rem] font-semibold tabular-nums",
+                              short > 0 ? "bg-rose-50 text-rose-700" : "",
+                            )}
+                            title={short > 0 ? `${site}, week of ${formatMedium(week)}: ${short} still to name on signed jobs` : undefined}
+                          >
+                            {short || ""}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="grid h-6 items-center" style={gridStyle}>
+                      <div className="truncate pr-3 text-[0.7rem] text-muted-foreground">{site} · if pending won</div>
+                      {weeks.map((week) => {
+                        const extra = stillToNameForWeek(yearProjects, site, week, "Pending");
+                        return (
+                          <div
+                            key={week}
+                            className="text-center text-[0.65rem] text-amber-800 tabular-nums"
+                            title={extra > 0 ? `${site}, week of ${formatMedium(week)}: ${extra} more to name if pending jobs are won` : undefined}
+                          >
+                            {extra || ""}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Fragment>
+                ))}
               </div>
             ) : null}
         </div>
@@ -754,6 +819,19 @@ export function CrewWorkforcePlanningPanel({
           onSave={save}
           onCancel={() => setEditor(null)}
           onDelete={editor.id ? () => setAskDelete(editor) : undefined}
+        />
+      ) : null}
+
+      {weekPanel ? (
+        <WeekSheet
+          week={weekPanel}
+          projects={yearProjects}
+          people={people}
+          history={history}
+          onPlace={(project, member) =>
+            saveCrew(project, sortCrew([...(project.crew ?? []), member], history, project.site))
+          }
+          onClose={() => setWeekPanel(null)}
         />
       ) : null}
 
@@ -836,8 +914,17 @@ function CrewSlots({
     onCrewChange(sortCrew(next, history, project.site));
   }
 
+  const mix = crewMixLabel(crew.map((member) => member.role));
   return (
     <>
+      <div className="grid h-6 items-center" style={gridStyle}>
+        <p className="truncate pr-3 pl-10 text-[0.65rem] text-muted-foreground" title={mix}>
+          <span className="font-semibold text-foreground tabular-nums">
+            {crew.length}/{peakCrew}
+          </span>
+          {mix ? ` · ${mix}` : " · no one named yet"}
+        </p>
+      </div>
       <datalist id={listId}>
         {suggestions.map(({ person, info }) => {
           return (
@@ -850,6 +937,7 @@ function CrewSlots({
       {Array.from({ length: lines }, (_, index) => {
         const member = crew[index];
         const clashes = member ? crewClashWeeks(allProjects, member.personId, weeks) : new Set<string>();
+        const signedFirst = member ? signedJobsInTheWay(allProjects, member.personId, project) : [];
         return (
           <div key={member?.personId ?? `empty-${index}`} className="grid h-7 items-center" style={gridStyle}>
             <div className="flex min-w-0 items-center gap-2 pr-3 pl-4">
@@ -878,6 +966,14 @@ function CrewSlots({
                   {member.role}
                 </span>
               ) : null}
+              {signedFirst.length ? (
+                <span
+                  className="shrink-0 rounded bg-rose-600 px-1 text-[0.6rem] font-semibold text-white"
+                  title={`${member?.name} is on ${signedFirst.join(", ")} (signed) at the same time. Signed work comes first.`}
+                >
+                  On signed job
+                </span>
+              ) : null}
             </div>
             {member
               ? runs.map((run) => (
@@ -904,6 +1000,170 @@ function CrewSlots({
         );
       })}
     </>
+  );
+}
+
+/**
+ * One week: who is not placed on any job yet, and which jobs still have open spots.
+ * Pick a person, then a job, to place them (whole job, planning only).
+ */
+function WeekSheet({
+  week,
+  projects,
+  people,
+  history,
+  onPlace,
+  onClose,
+}: {
+  week: string;
+  projects: PlanningProject[];
+  people: CrewPerson[];
+  history: Map<string, PersonSiteHistory>;
+  onPlace: (project: PlanningProject, member: PlanningCrewMember) => void;
+  onClose: () => void;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const openJobs = useMemo(
+    () =>
+      projects
+        .filter((row) => row.status !== "Lost" && crewForWeek(row, week) > 0)
+        .map((row) => ({ project: row, open: Math.max(0, projectPeakCrew(row) - (row.crew?.length ?? 0)) }))
+        .sort(
+          (a, b) =>
+            (a.project.status === "Contracted" ? 0 : 1) - (b.project.status === "Contracted" ? 0 : 1) ||
+            b.open - a.open ||
+            a.project.name.localeCompare(b.project.name),
+        ),
+    [projects, week],
+  );
+
+  const free = useMemo(() => {
+    const placed = placedPeopleForWeek(projects, week);
+    return people
+      .filter((person) => person.active !== false && !person.provisional && !placed.has(person.id))
+      .map((person) => ({ person, info: history.get(person.id) }))
+      .sort(
+        (a, b) =>
+          roleRank(a.info?.role || a.person.role) - roleRank(b.info?.role || b.person.role) ||
+          (b.info?.total ?? 0) - (a.info?.total ?? 0) ||
+          a.person.name.localeCompare(b.person.name),
+      );
+  }, [people, projects, week, history]);
+
+  const pickedPerson = free.find((row) => row.person.id === picked) ?? null;
+  const placedCount = people.filter((person) => person.active !== false && !person.provisional).length - free.length;
+
+  function place(project: PlanningProject) {
+    if (!pickedPerson) return;
+    const { person, info } = pickedPerson;
+    onPlace(project, { personId: person.id, name: person.name, role: info?.role || person.role || "" });
+    setPicked(null);
+  }
+
+  return (
+    <div className="fixed inset-0 z-[80] flex justify-end bg-black/25" onMouseDown={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Who is free, week of ${formatMedium(week)}`}
+        className="flex h-full w-full max-w-md flex-col bg-card shadow-2xl"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start justify-between border-b border-border px-5 py-4">
+          <div>
+            <p className="text-lg font-semibold tracking-tight">Week of {formatMedium(week)}</p>
+            <p className="text-xs text-muted-foreground">
+              {free.length} free · {placedCount} placed
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          {pickedPerson ? (
+            <div className="border-b border-border bg-muted/50 px-5 py-3">
+              <p className="text-sm">
+                Place <span className="font-semibold">{pickedPerson.person.name}</span> on:
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                {openJobs.map(({ project, open }) => (
+                  <li key={project.id}>
+                    <button
+                      type="button"
+                      disabled={open === 0}
+                      onClick={() => place(project)}
+                      className="flex w-full items-center gap-2 rounded-lg border border-input bg-card px-3 py-2 text-left text-sm hover:border-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <span
+                        className="size-2.5 shrink-0 rounded-sm"
+                        style={{ backgroundColor: planningColour(project.workType, project.status).bg }}
+                      />
+                      <span className="min-w-0 flex-1 truncate font-medium">{project.name}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {project.site || "No site"} · {open ? `${open} open` : "full"}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" onClick={() => setPicked(null)} className="mt-2 text-xs font-medium text-muted-foreground hover:underline">
+                Cancel
+              </button>
+            </div>
+          ) : null}
+
+          <p className="px-5 pt-4 pb-1 text-[0.65rem] font-semibold tracking-wide text-muted-foreground uppercase">
+            Not placed this week · managers first, then most often on site
+          </p>
+          {free.length === 0 ? (
+            <p className="px-5 py-3 text-sm text-muted-foreground">Everyone is placed this week.</p>
+          ) : (
+            <ul className="pb-4">
+              {free.map(({ person, info }) => (
+                <li key={person.id}>
+                  <button
+                    type="button"
+                    onClick={() => setPicked(person.id === picked ? null : person.id)}
+                    className={cn(
+                      "flex w-full items-baseline gap-2 px-5 py-1.5 text-left hover:bg-muted",
+                      picked === person.id && "bg-stone-900 text-white hover:bg-stone-900",
+                    )}
+                  >
+                    <span className="text-sm font-medium">{person.name}</span>
+                    <span className={cn("truncate text-xs", picked === person.id ? "text-white/80" : "text-muted-foreground")}>
+                      {info?.role || person.role}
+                    </span>
+                    {info?.usualSite ? (
+                      <span
+                        className={cn("ml-auto shrink-0 text-[0.7rem]", picked === person.id ? "text-white/80" : "text-muted-foreground")}
+                      >
+                        {info.usualSite}
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -971,7 +1231,9 @@ function ProjectSheet({
     return otherProjects
       .filter((row) => row.status !== "Lost" && (row.crew ?? []).some((member) => member.personId === personId))
       .filter((row) => [...mondaysWithWork(row)].some((week) => mine.has(week)))
-      .map((row) => row.name);
+      .map((row) =>
+        row.status === "Contracted" && draft.status !== "Contracted" ? `${row.name} (signed, comes first)` : row.name,
+      );
   }
 
   const candidates = useMemo(() => {
@@ -1188,6 +1450,9 @@ function ProjectSheet({
                 {peakCrew > 0 ? ` of ${peakCrew}` : ""} named
               </p>
             </div>
+            {crew.length ? (
+              <p className="text-xs font-medium">{crewMixLabel(crew.map((member) => member.role))}</p>
+            ) : null}
             <p className="text-xs text-muted-foreground">
               Who we plan to send, for the whole job. Planning only: nothing is added to the Calendar.
             </p>
