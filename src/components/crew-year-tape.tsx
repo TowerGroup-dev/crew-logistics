@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { EyeOff, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, EyeOff, Plus } from "lucide-react";
 import {
   CREW_ROLE_ORDER,
   CREW_ROLES,
@@ -119,11 +119,13 @@ export function CrewYearTape({
       const index = (CREW_ROLE_ORDER as readonly string[]).indexOf(key as (typeof CREW_ROLE_ORDER)[number]);
       return index === -1 ? CREW_ROLE_ORDER.length : index;
     };
-    const sorted = [...rows].sort(
-      (a, b) =>
-        roleRank(a.displayRole || a.person.role) - roleRank(b.displayRole || b.person.role) ||
-        a.person.name.localeCompare(b.person.name),
-    );
+    const sorted = [...rows]
+      .filter((row) => row.person.active !== false)
+      .sort(
+        (a, b) =>
+          roleRank(a.displayRole || a.person.role) - roleRank(b.displayRole || b.person.role) ||
+          a.person.name.localeCompare(b.person.name),
+      );
     const out: { role: string; people: CrewPerson[] }[] = [];
     for (const row of sorted) {
       const role = normalizeRole(row.displayRole || row.person.role);
@@ -133,6 +135,37 @@ export function CrewYearTape({
     }
     return out;
   }, [rows]);
+
+  const seeMoreGroups = useMemo(() => {
+    const roleRank = (value: string) => {
+      const key = normalizeRole(value);
+      const index = (CREW_ROLE_ORDER as readonly string[]).indexOf(key as (typeof CREW_ROLE_ORDER)[number]);
+      return index === -1 ? CREW_ROLE_ORDER.length : index;
+    };
+    const sorted = [...rows]
+      .filter((row) => row.person.active === false)
+      .sort(
+        (a, b) =>
+          roleRank(a.displayRole || a.person.role) - roleRank(b.displayRole || b.person.role) ||
+          a.person.name.localeCompare(b.person.name),
+      );
+    const seen = new Set<string>();
+    const out: { role: string; people: CrewPerson[] }[] = [];
+    for (const row of sorted) {
+      if (seen.has(row.person.id)) continue;
+      seen.add(row.person.id);
+      const role = normalizeRole(row.displayRole || row.person.role);
+      const last = out[out.length - 1];
+      if (!last || last.role !== role) out.push({ role, people: [row.person] });
+      else last.people.push(row.person);
+    }
+    return out;
+  }, [rows]);
+  const seeMoreCount = useMemo(
+    () => seeMoreGroups.reduce((sum, group) => sum + group.people.length, 0),
+    [seeMoreGroups],
+  );
+  const [seeMoreOpen, setSeeMoreOpen] = useState(false);
 
   function startPlace(person: CrewPerson, monthIndex: number, sectionRole: string) {
     const month = String(monthIndex).padStart(2, "0");
@@ -313,6 +346,111 @@ export function CrewYearTape({
                 </li>
               ))
             )}
+            {seeMoreCount ? (
+              <li className="border-t border-border">
+                <button
+                  type="button"
+                  aria-expanded={seeMoreOpen}
+                  onClick={() => setSeeMoreOpen((open) => !open)}
+                  className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-semibold text-foreground hover:bg-muted/50 sm:px-5"
+                >
+                  {seeMoreOpen ? (
+                    <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+                  ) : (
+                    <ChevronRight className="size-3.5 shrink-0" aria-hidden />
+                  )}
+                  See more
+                  <span className="font-medium text-muted-foreground">({seeMoreCount})</span>
+                </button>
+                {seeMoreOpen ? (
+                  <ul>
+                    {seeMoreGroups.map((group, groupIndex) => (
+                      <li key={`see-more-${group.role}`}>
+                        <CrewRoleHeader
+                          role={group.role}
+                          count={group.people.length}
+                          spaced={groupIndex > 0}
+                        />
+                        <ul className="divide-y divide-border">
+                          {group.people.map((person) => {
+                            const bars = yearOnSiteBars(person, year);
+                            const sectionRole = normalizeRole(person.role);
+                            return (
+                              <li
+                                key={`see-more-${person.id}`}
+                                className="grid grid-cols-[6.5rem_minmax(0,1fr)] sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] hover:bg-muted/40"
+                              >
+                                <div className="flex min-w-0 items-center gap-0.5 py-2 pr-1 pl-1 sm:pl-4">
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpen(person.id)}
+                                    className="min-w-0 flex-1 px-1 py-1 text-left sm:px-2"
+                                  >
+                                    <span className="block truncate text-sm font-medium">
+                                      {person.name}
+                                    </span>
+                                  </button>
+                                </div>
+                                <div className="relative h-14 border-l border-border bg-[linear-gradient(to_right,transparent_0,transparent_calc(100%/12-1px),rgba(0,0,0,0.06)_calc(100%/12-1px),rgba(0,0,0,0.06)_calc(100%/12))] bg-size-[calc(100%/12)_100%]">
+                                  <div
+                                    aria-hidden
+                                    className="pointer-events-none absolute inset-0 z-[5] grid grid-cols-12"
+                                  >
+                                    {MONTHS.map((month, index) => (
+                                      <div
+                                        key={`see-more-rule-${month.key}`}
+                                        className={cn(
+                                          index > 0 && "border-l border-primary/50",
+                                          todayMonth === index + 1 && "bg-rose-50/30",
+                                        )}
+                                      />
+                                    ))}
+                                  </div>
+                                  <div className="absolute inset-0 z-20 grid grid-cols-12">
+                                    {MONTHS.map((month, index) => (
+                                      <button
+                                        key={month.key}
+                                        type="button"
+                                        title={`Place ${person.name} from ${month.long} ${year}`}
+                                        onClick={() => startPlace(person, index + 1, sectionRole)}
+                                        className="hover:bg-primary/15"
+                                      />
+                                    ))}
+                                  </div>
+                                  {todayPct != null ? (
+                                    <div
+                                      className="pointer-events-none absolute inset-y-0 z-[18] w-0.5 bg-rose-500"
+                                      style={{ left: `${todayPct}%` }}
+                                      title={`Today · ${formatMedium(today)}`}
+                                    />
+                                  ) : null}
+                                  {bars.map((bar) => {
+                                    const label = siteLabel(bar.site);
+                                    return (
+                                      <div
+                                        key={`${person.id}-${bar.from}-${bar.site}`}
+                                        title={`${label} · ${formatMedium(bar.from)} – ${formatMedium(bar.to)}`}
+                                        className={cn(
+                                          "pointer-events-none absolute top-3 z-[15] flex h-8 items-center overflow-hidden rounded-md px-0.5 text-[10px] font-semibold text-white opacity-80 sm:px-1.5 sm:text-xs",
+                                          siteBarTone(bar.site, siteList),
+                                        )}
+                                        style={{ left: `${bar.leftPct}%`, width: `${bar.widthPct}%` }}
+                                      >
+                                        <span className="truncate">{label}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ) : null}
           </ul>
         </div>
       </div>

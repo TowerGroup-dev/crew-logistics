@@ -231,13 +231,26 @@ export function mondaysOverlapping(from: string, to: string): string[] {
 
 /** Crew needed on a Monday week for one project (0 if none / TBD). */
 export function crewForWeek(project: PlanningProject, weekMonday: string): number {
-  const weekEnd = addDays(weekMonday, 6);
+  return crewForRange(project, weekMonday, addDays(weekMonday, 6));
+}
+
+/** People needed on one day (phases running that day added together). */
+export function crewForDay(project: PlanningProject, iso: string): number {
   let total = 0;
   for (const phase of project.phases) {
-    if (phase.to < weekMonday || phase.from > weekEnd) continue;
-    total += phase.crew;
+    if (phase.from <= iso && phase.to >= iso) total += phase.crew;
   }
   return total;
+}
+
+/**
+ * Most people needed on any single day from `from` to `to`. A week where the crew
+ * changes mid-week (7 until Wednesday, 12 from Thursday) needs 12, not 19.
+ */
+export function crewForRange(project: PlanningProject, from: string, to: string): number {
+  let most = 0;
+  for (let iso = from; iso <= to; iso = addDays(iso, 1)) most = Math.max(most, crewForDay(project, iso));
+  return most;
 }
 
 export type DemandMode = "contracted" | "contracted_pending";
@@ -582,7 +595,7 @@ function formatShortDate(iso: string) {
 }
 
 export function siteGroupLabel(site: string) {
-  return site.trim() || "No site";
+  return site.trim() || "Tender Gauging";
 }
 
 export function groupProjectsBySite(projects: PlanningProject[]): { site: string; projects: PlanningProject[] }[] {
@@ -596,11 +609,11 @@ export function groupProjectsBySite(projects: PlanningProject[]): { site: string
     }
     map.get(key)!.push(project);
   }
-  // Prefer Pond Inlet, Iqaluit, then others, then No site last.
+  // Prefer Pond Inlet, Iqaluit, then others, then Tender Gauging (no site) last.
   const rank = (site: string) => {
     if (site === "Pond Inlet") return 0;
     if (site === "Iqaluit") return 1;
-    if (site === "No site") return 99;
+    if (site === "Tender Gauging") return 99;
     return 50;
   };
   return order

@@ -1,12 +1,21 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { addDays, formatMedium } from "@/lib/dates";
 import { CrewConfirmDialog } from "@/components/crew-confirm-dialog";
-import { buildSiteHistory, crewMixLabel, daysAtSite, firstNameOf, roleRank, type PersonSiteHistory } from "@/lib/crew-planning-history";
-import type { CrewPerson } from "@/lib/crew-schedule";
+import {
+  buildColumns,
+  columnTracks,
+  CrewOverlookPeople,
+  crewForColumn,
+  WEEKDAY_LETTERS,
+  type Column,
+} from "@/components/crew-overlook-people";
+import { buildSiteHistory, crewMixLabel, daysAtSite, roleRank, type PersonSiteHistory } from "@/lib/crew-planning-history";
+import { siteLabel, type CrewPerson } from "@/lib/crew-schedule";
+import { siteOnDay } from "@/lib/crew-site-days";
 import {
   crewForWeek,
   groupProjectsBySite,
@@ -19,7 +28,6 @@ import {
   projectPeakCrew,
   type PlanningCrewMember,
   mondayWeeksForProjects,
-  neededForWeek,
   newPlanningProjectId,
   PLANNING_STATUSES,
   planningColour,
@@ -37,6 +45,9 @@ const WORK_TYPE_OPTIONS: { value: PlanningWorkType; label: string }[] = [
   { value: "Civil", label: "Civil" },
   { value: "Install", label: "Install" },
 ];
+
+/** "Still to name" rows under the graph: hidden for now (asked 27 Nov). */
+const SHOW_STILL_TO_NAME = false;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -71,6 +82,45 @@ function sortCrew(crew: PlanningCrewMember[], history: Map<string, PersonSiteHis
   );
 }
 
+/** True when this person is on another job during this job's weeks (not just any week). */
+function clashesOnJob(projects: PlanningProject[], personId: string, project: PlanningProject, weeks: string[]) {
+  for (const week of crewClashWeeks(projects, personId, weeks)) {
+    if (crewForWeek(project, week) > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * People who can't go on this job, so they never show in the name suggestions:
+ * already planned on another live job in the same weeks, or on the Calendar at a
+ * different site during those weeks.
+ */
+function unavailableFor(project: PlanningProject, projects: PlanningProject[], people: CrewPerson[]): Set<string> {
+  const out = new Set<string>();
+  const jobWeeks = mondaysWithWork(project);
+  if (jobWeeks.size === 0) return out;
+  for (const other of projects) {
+    if (other.id === project.id || other.status === "Lost") continue;
+    if (![...mondaysWithWork(other)].some((week) => jobWeeks.has(week))) continue;
+    for (const member of other.crew ?? []) out.add(member.personId);
+  }
+  const site = project.site.trim().toLowerCase();
+  if (!site) return out;
+  for (const person of people) {
+    if (out.has(person.id)) continue;
+    let elsewhere = false;
+    for (const week of jobWeeks) {
+      for (let day = 0; day < 7 && !elsewhere; day += 1) {
+        const code = siteOnDay(person, addDays(week, day));
+        if (code && siteLabel(code).toLowerCase() !== site) elsewhere = true;
+      }
+      if (elsewhere) break;
+    }
+    if (elsewhere) out.add(person.id);
+  }
+  return out;
+}
+
 /** Mondays on which a project needs people. */
 function mondaysWithWork(project: PlanningProject): Set<string> {
   const out = new Set<string>();
@@ -85,14 +135,14 @@ function mondaysWithWork(project: PlanningProject): Set<string> {
 type Segment = { crew: number; weeks: number };
 type Run = { start: number; length: number; segments: Segment[] };
 
-/** Consecutive weeks with crew > 0 → one bar; crew changes inside it → segments. */
-function barRuns(project: PlanningProject, weeks: string[]): Run[] {
+/** Consecutive columns with crew > 0 → one bar; crew changes inside it → segments. */
+function barRuns(project: PlanningProject, columns: Column[]): Run[] {
   const runs: Run[] = [];
   let current: Run | null = null;
-  weeks.forEach((week, index) => {
+  columns.forEach((column, index) => {
     // Hidden weeks between columns: never draw one bar across the gap.
-    if (index > 0 && addDays(weeks[index - 1], 7) !== week) current = null;
-    const crew = crewForWeek(project, week);
+    if (index > 0 && addDays(columns[index - 1].to, 1) !== column.from) current = null;
+    const crew = crewForColumn(project, column);
     if (crew <= 0) {
       current = null;
       return;
@@ -126,13 +176,30 @@ export function CrewWorkforcePlanningPanel({
   const [editor, setEditor] = useState<PlanningProject | null>(null);
   /** Projects whose name slots are open under the bar. */
   const [openCrew, setOpenCrew] = useState<Set<string>>(() => new Set());
-  function toggleCrew(id: string) {
-    setOpenCrew((current) => {
+  /** Jobs whose named people are hidden (names show by default). */
+  const [hiddenCrew, setHiddenCrew] = useState<Set<string>>(() => new Set());
+  function flip(setter: (fn: (current: Set<string>) => Set<string>) => void, id: string, on?: boolean) {
+    setter((current) => {
       const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const want = on ?? !next.has(id);
+      if (want) next.add(id);
+      else next.delete(id);
       return next;
     });
+  }
+  /** Count click: no names yet → open the lines to type; otherwise show / hide the names. */
+  function toggleCrew(id: string, named: number) {
+    if (openCrew.has(id)) {
+      // Done typing: close the lines and show the names.
+      flip(setOpenCrew, id, false);
+      flip(setHiddenCrew, id, false);
+      return;
+    }
+    if (named === 0) {
+      flip(setOpenCrew, id, true);
+      return;
+    }
+    flip(setHiddenCrew, id);
   }
   function saveCrew(project: PlanningProject, crew: PlanningCrewMember[]) {
     onChange({
@@ -146,6 +213,32 @@ export function CrewWorkforcePlanningPanel({
     [people, historyYear],
   );
   const [askDelete, setAskDelete] = useState<PlanningProject | null>(null);
+  /** Quick person picker: add to a job (replaceId null) or swap one person for another. */
+  const [picker, setPicker] = useState<{ projectId: string; replaceId: string | null; top: number; left: number } | null>(
+    null,
+  );
+  function openPicker(project: PlanningProject, replaceId: string | null, anchor: HTMLElement) {
+    const rect = anchor.getBoundingClientRect();
+    setPicker({ projectId: project.id, replaceId, top: rect.bottom + 4, left: rect.left });
+  }
+  function pickPerson(project: PlanningProject, replaceId: string | null, person: CrewPerson) {
+    const member: PlanningCrewMember = {
+      personId: person.id,
+      name: person.name,
+      role: history.get(person.id)?.role || person.role || "",
+    };
+    const crew = (project.crew ?? []).filter((row) => row.personId !== person.id);
+    const next = replaceId ? crew.map((row) => (row.personId === replaceId ? member : row)) : [...crew, member];
+    saveCrew(project, sortCrew(next, history, project.site));
+    setPicker(null);
+  }
+  /** Last name taken off a job, so it can be undone for a few seconds. */
+  const [undoClear, setUndoClear] = useState<{ project: PlanningProject; crew: PlanningCrewMember[]; name: string } | null>(null);
+  useEffect(() => {
+    if (!undoClear) return;
+    const timer = window.setTimeout(() => setUndoClear(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [undoClear]);
   /** Monday whose "who is free" panel is open. */
   const [weekPanel, setWeekPanel] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
@@ -204,6 +297,8 @@ export function CrewWorkforcePlanningPanel({
 
   const groups = useMemo(() => groupProjectsBySite(projects), [projects]);
   const [fullYearView, setFullYearView] = useState(true);
+  /** Jobs (bars per job) or People (one row per employee). */
+  const [view, setView] = useState<"jobs" | "people">("jobs");
   /** Whole year (Mon weeks Jan to Dec), widened if a phase spills past it. */
   const allWeeks = useMemo(() => {
     const span = mondayWeeksForProjects(projects, year);
@@ -227,14 +322,17 @@ export function CrewWorkforcePlanningPanel({
     );
     return shown.length ? shown : allWeeks;
   }, [allWeeks, fullYearView, projects]);
+  /** Week opened into its 7 days (shared by the Jobs and People views). */
+  const [openWeek, setOpenWeek] = useState<string | null>(null);
+  const columns = useMemo(() => buildColumns(weeks, openWeek), [weeks, openWeek]);
   /** Column indexes that follow hidden weeks. */
   const gapStarts = useMemo(() => {
     const out = new Set<number>();
-    weeks.forEach((week, index) => {
-      if (index > 0 && addDays(weeks[index - 1], 7) !== week) out.add(index);
+    columns.forEach((column, index) => {
+      if (index > 0 && addDays(columns[index - 1].to, 1) !== column.from) out.add(index);
     });
     return out;
-  }, [weeks]);
+  }, [columns]);
 
   function openEditor(project: PlanningProject) {
     setEditor({
@@ -248,12 +346,16 @@ export function CrewWorkforcePlanningPanel({
 
   const demand = useMemo(
     () =>
-      weeks.map((week) => {
-        const contracted = neededForWeek(projects, week, "contracted");
-        const withPending = neededForWeek(projects, week, "contracted_pending");
-        return { week, contracted, pending: withPending - contracted, total: withPending };
+      columns.map((column) => {
+        let contracted = 0;
+        let pending = 0;
+        for (const project of projects) {
+          if (project.status === "Contracted") contracted += crewForColumn(project, column);
+          else if (project.status === "Pending") pending += crewForColumn(project, column);
+        }
+        return { week: column.key, column, contracted, pending, total: contracted + pending };
       }),
-    [projects, weeks],
+    [projects, columns],
   );
   const peak = useMemo(() => {
     let best = demand[0];
@@ -275,18 +377,18 @@ export function CrewWorkforcePlanningPanel({
   /** Month label spans across the week columns. */
   const monthSpans = useMemo(() => {
     const spans: { label: string; start: number; length: number }[] = [];
-    weeks.forEach((week, index) => {
-      const month = Number(week.slice(5, 7)) - 1;
+    columns.forEach((column, index) => {
+      const month = Number(column.from.slice(5, 7)) - 1;
       const last = spans[spans.length - 1];
       if (last && last.label === MONTHS[month]) last.length += 1;
       else spans.push({ label: MONTHS[month], start: index, length: 1 });
     });
     return spans;
-  }, [weeks]);
+  }, [columns]);
   const monthStarts = useMemo(() => new Set(monthSpans.map((span) => span.start)), [monthSpans]);
 
   const gridStyle: CSSProperties = {
-    gridTemplateColumns: `var(--overlook-name) repeat(${Math.max(weeks.length, 1)}, minmax(0, 1fr))`,
+    gridTemplateColumns: `var(--overlook-name) ${columns.length ? columnTracks(columns) : "minmax(0, 1fr)"}`,
   };
 
   function save(project: PlanningProject) {
@@ -306,6 +408,22 @@ export function CrewWorkforcePlanningPanel({
     };
     onChange({ projects: [...book.projects.filter((row) => row.id !== next.id), next] });
     setEditor(null);
+  }
+
+  function removeName(project: PlanningProject, member: PlanningCrewMember) {
+    const before = [...(project.crew ?? [])];
+    setUndoClear({ project, crew: before, name: member.name });
+    onChange({
+      projects: book.projects.map((row) =>
+        row.id === project.id ? { ...row, crew: before.filter((item) => item.personId !== member.personId) } : row,
+      ),
+    });
+  }
+  function undoLastClear() {
+    if (!undoClear) return;
+    const { project, crew } = undoClear;
+    onChange({ projects: book.projects.map((row) => (row.id === project.id ? { ...row, crew } : row)) });
+    setUndoClear(null);
   }
 
   function remove(id: string) {
@@ -329,6 +447,22 @@ export function CrewWorkforcePlanningPanel({
           <p className="mt-1 text-sm text-muted-foreground">{year}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex rounded-lg border border-input p-0.5" role="group" aria-label="View">
+            {(["jobs", "people"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setView(key)}
+                aria-pressed={view === key}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-sm font-medium",
+                  view === key ? "bg-stone-900 text-white" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {key === "jobs" ? "Jobs" : "People"}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             role="switch"
@@ -380,8 +514,20 @@ export function CrewWorkforcePlanningPanel({
         <span className="text-[0.7rem]">darker = piling, lighter = civil / install</span>
       </div>
 
+      {view === "people" ? (
+        <CrewOverlookPeople
+          weeks={weeks}
+          openWeek={openWeek}
+          onOpenWeek={setOpenWeek}
+          projects={yearProjects}
+          people={people}
+          history={history}
+          onCrewChange={(project, crew) => saveCrew(project, sortCrew(crew, history, project.site))}
+        />
+      ) : null}
+
       {/* Filters */}
-      {yearProjects.length > 0 ? (
+      {view === "jobs" && yearProjects.length > 0 ? (
         <div className="flex flex-wrap items-end gap-2 border-t border-border pt-4 sm:gap-3">
           <label className="grid min-w-[10rem] flex-1 gap-1 text-xs text-muted-foreground sm:max-w-xs">
             Project
@@ -474,7 +620,7 @@ export function CrewWorkforcePlanningPanel({
         </div>
       ) : null}
 
-      {yearProjects.length === 0 ? (
+      {view === "people" ? null : yearProjects.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">
           No projects for {year} yet. Use Add project to start.
         </p>
@@ -487,9 +633,9 @@ export function CrewWorkforcePlanningPanel({
             {/* Month gridlines behind everything */}
             <div className="pointer-events-none absolute inset-0 top-4 grid" style={gridStyle} aria-hidden>
               <div />
-              {weeks.map((week, index) => (
+              {columns.map((column, index) => (
                 <div
-                  key={week}
+                  key={column.key}
                   className={cn(
                     "border-l",
                     gapStarts.has(index)
@@ -518,20 +664,45 @@ export function CrewWorkforcePlanningPanel({
             {/* Week row */}
             <div className="relative grid border-b border-border" style={gridStyle}>
               <div className="pb-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-                Week of <span className="normal-case tracking-normal">(click for who is free)</span>
+                {openWeek ? (
+                  <span className="flex flex-wrap gap-x-2 normal-case tracking-normal">
+                    <button type="button" onClick={() => setOpenWeek(null)} className="font-semibold hover:underline">
+                      Close week
+                    </button>
+                    <button type="button" onClick={() => setWeekPanel(openWeek)} className="hover:underline">
+                      Who is free
+                    </button>
+                  </span>
+                ) : (
+                  <>
+                    Week of <span className="normal-case tracking-normal">(click to see days)</span>
+                  </>
+                )}
               </div>
-              {weeks.map((week) => (
+              {columns.map((column) => (
                 <button
                   type="button"
-                  key={week}
-                  onClick={() => setWeekPanel(week)}
+                  key={column.key}
+                  onClick={() => setOpenWeek(column.day ? null : column.from)}
                   className={cn(
                     "relative pb-2 pl-1 text-left text-[0.65rem] tabular-nums hover:bg-muted hover:text-foreground",
-                    weekPanel === week ? "bg-stone-900 font-semibold text-white" : "text-muted-foreground",
+                    column.day ? "font-semibold text-foreground" : "text-muted-foreground",
                   )}
-                  title={`Week of Monday ${formatMedium(week)}: click to see who is free`}
+                  title={
+                    column.day
+                      ? `${formatMedium(column.from)} (click to close the week)`
+                      : `Week of Monday ${formatMedium(column.from)}: click to see its days`
+                  }
                 >
-                  {Number(week.slice(8, 10))}
+                  {column.day ? (
+                    <span className="block leading-tight">
+                      {WEEKDAY_LETTERS[(new Date(`${column.from}T12:00:00`).getDay() + 6) % 7]}
+                      <br />
+                      {Number(column.from.slice(8, 10))}
+                    </span>
+                  ) : (
+                    Number(column.from.slice(8, 10))
+                  )}
                   <span className="absolute bottom-0 left-0 h-2 w-px bg-stone-500" aria-hidden />
                 </button>
               ))}
@@ -542,14 +713,17 @@ export function CrewWorkforcePlanningPanel({
               <div key={group.site || "unset"} className="relative">
                 <div className="grid pt-4 pb-1" style={gridStyle}>
                   <div className="text-[0.7rem] font-semibold tracking-wider text-muted-foreground uppercase">
-                    {group.site || "No site"}
+                    {group.site || "Tender Gauging"}
                   </div>
                 </div>
                 {group.projects.map((project) => {
-                  const runs = barRuns(project, weeks);
+                  const runs = barRuns(project, columns);
                   const muted = project.status === "Lost";
                   const peakCrew = projectPeakCrew(project);
                   const named = project.crew?.length ?? 0;
+                  const hasClash = (project.crew ?? []).some(
+                    (member) => clashesOnJob(yearProjects, member.personId, project, weeks),
+                  );
                   return (
                     <Fragment key={project.id}>
                     <div className="group/row grid h-9 items-center" style={gridStyle}>
@@ -579,14 +753,18 @@ export function CrewWorkforcePlanningPanel({
                         {peakCrew > 0 && !muted ? (
                           <button
                             type="button"
-                            onClick={() => toggleCrew(project.id)}
-                            aria-expanded={openCrew.has(project.id)}
+                            onClick={() => toggleCrew(project.id, named)}
+                            aria-expanded={openCrew.has(project.id) || (named > 0 && !hiddenCrew.has(project.id))}
                             className={cn(
                               "shrink-0 rounded px-1 text-xs tabular-nums underline decoration-dotted underline-offset-4 hover:bg-muted",
-                              named >= peakCrew ? "font-semibold text-emerald-800" : "text-muted-foreground",
-                              openCrew.has(project.id) && "bg-muted text-foreground",
+                              hasClash
+                                ? "font-semibold text-rose-700"
+                                : named >= peakCrew
+                                  ? "font-semibold text-emerald-800"
+                                  : "text-muted-foreground",
+                              (openCrew.has(project.id) || (named > 0 && !hiddenCrew.has(project.id))) && "bg-muted",
                             )}
-                            title={`${named} of ${peakCrew} people named${named ? `: ${crewMixLabel((project.crew ?? []).map((m) => m.role))}` : ""}. Click to type names.`}
+                            title={`${named} of ${peakCrew} people named${named ? `: ${crewMixLabel((project.crew ?? []).map((m) => m.role))}` : ""}${hasClash ? ". Someone here is also on another job the same week" : ""}. ${named ? " Click to show or hide names; click a name to change them." : " Click to type names."}`}
                           >
                             {named}/{peakCrew}
                           </button>
@@ -599,7 +777,7 @@ export function CrewWorkforcePlanningPanel({
                             onClick={() => openEditor(project)}
                             className="flex h-6 overflow-hidden rounded-md px-px transition-[filter] hover:brightness-110"
                             style={{ gridColumn: `${run.start + 2} / span ${run.length}`, gridRow: 1 }}
-                            title={`${project.name} · ${formatMedium(weeks[run.start])} to ${formatMedium(addDays(weeks[run.start + run.length - 1], 6))}`}
+                            title={`${project.name} · ${formatMedium(columns[run.start].from)} to ${formatMedium(columns[run.start + run.length - 1].to)}`}
                           >
                             {run.segments.map((segment, index) => (
                               <span
@@ -621,60 +799,54 @@ export function CrewWorkforcePlanningPanel({
                           </button>
                         ))}
                     </div>
-                    {openCrew.has(project.id) ? (
-                      <CrewSlots
-                        project={project}
-                        peakCrew={peakCrew}
-                        runs={runs}
-                        weeks={weeks}
-                        gridStyle={gridStyle}
-                        allProjects={yearProjects}
-                        people={people}
-                        history={history}
-                        onCrewChange={(crew) => saveCrew(project, crew)}
-                      />
-                    ) : sortCrew(project.crew ?? [], history, project.site).map((member) => {
-                      const clashes = crewClashWeeks(yearProjects, member.personId, weeks);
-                      const colour = planningColour(project.workType, project.status);
-                      return (
-                        <div key={member.personId} className="grid h-5 items-center" style={gridStyle}>
-                          <button
-                            type="button"
-                            onClick={() => openEditor(project)}
-                            className="flex min-w-0 items-center gap-1.5 pr-3 pl-4 text-left text-xs"
-                            title={`${member.name}${member.role ? ` · ${member.role}` : ""}${clashes.size ? " · also on another job the same week" : ""}`}
-                          >
-                            <span className={cn("truncate", clashes.size ? "font-semibold text-rose-700" : "text-foreground")}>
-                              {firstNameOf(member.name)}
-                            </span>
-                            {member.role ? (
-                              <span className="truncate text-[0.65rem] text-muted-foreground">{member.role}</span>
-                            ) : null}
-                          </button>
-                          {runs.map((run) => (
-                            <span
-                              key={`m-${run.start}`}
-                              className="h-1.5 rounded-full opacity-80"
-                              style={{
-                                gridColumn: `${run.start + 2} / span ${run.length}`,
-                                gridRow: 1,
-                                backgroundColor: colour.bg,
-                              }}
-                            />
-                          ))}
-                          {weeks.map((week, index) =>
-                            clashes.has(week) && crewForWeek(project, week) > 0 ? (
-                              <span
-                                key={`c-${week}`}
-                                className="mx-px h-3 rounded-sm bg-rose-600"
-                                style={{ gridColumn: `${index + 2} / span 1`, gridRow: 1 }}
-                                title={`${member.name} is on two jobs the week of ${formatMedium(week)}`}
-                              />
-                            ) : null,
-                          )}
-                        </div>
-                      );
-                    })}
+                    {openCrew.has(project.id) || (named > 0 && !hiddenCrew.has(project.id)) ? (
+                      <div className="grid pb-1.5" style={gridStyle}>
+                        <ul className="space-y-0.5 pr-3 pl-4">
+                          {sortCrew(project.crew ?? [], history, project.site).map((member) => {
+                            const clash = clashesOnJob(yearProjects, member.personId, project, weeks);
+                            return (
+                              <li key={member.personId} className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={(event) => openPicker(project, member.personId, event.currentTarget)}
+                                  className="flex min-w-0 flex-1 items-baseline gap-1.5 rounded text-left hover:bg-muted"
+                                  title={`${member.name}${member.role ? ` · ${member.role}` : ""}${clash ? " · also on another job the same week" : ""}. Click to swap for someone else.`}
+                                >
+                                  <span className={cn("max-w-[9rem] shrink-0 truncate text-xs", clash ? "font-semibold text-rose-700" : "text-foreground")}>
+                                    {member.name}
+                                  </span>
+                                  {member.role ? (
+                                    <span className="min-w-0 truncate text-[0.65rem] text-muted-foreground">{member.role}</span>
+                                  ) : null}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removeName(project, member)}
+                                  aria-label={`Take ${member.name} off ${project.name}`}
+                                  title={`Take ${member.name} off this job`}
+                                  className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:bg-rose-50 hover:text-rose-700"
+                                >
+                                  <X className="size-3" />
+                                </button>
+                              </li>
+                            );
+                          })}
+                          {named < peakCrew ? (
+                            <li>
+                              <button
+                                type="button"
+                                onClick={(event) => openPicker(project, null, event.currentTarget)}
+                                className="flex items-center gap-1 rounded px-0.5 text-xs font-medium text-primary hover:bg-muted"
+                              >
+                                <Plus className="size-3" />
+                                Add person
+                                <span className="font-normal text-muted-foreground">({peakCrew - named} open)</span>
+                              </button>
+                            </li>
+                          ) : null}
+                        </ul>
+                      </div>
+                    ) : null}
                     </Fragment>
                   );
                 })}
@@ -707,8 +879,8 @@ export function CrewWorkforcePlanningPanel({
                         className="flex h-[8rem] flex-col items-stretch justify-end px-[2px]"
                         title={
                           row.pending > 0
-                            ? `Week of ${formatMedium(row.week)}: ${row.contracted} people for signed work, ${row.pending} more if pending jobs are won (${row.total} in all)`
-                            : `Week of ${formatMedium(row.week)}: ${row.contracted} people for signed work`
+                            ? `${row.column.day ? formatMedium(row.column.from) : `Week of ${formatMedium(row.column.from)}`}: ${row.contracted} people for signed work, ${row.pending} more if pending jobs are won (${row.total} in all)`
+                            : `${row.column.day ? formatMedium(row.column.from) : `Week of ${formatMedium(row.column.from)}`}: ${row.contracted} people for signed work`
                         }
                       >
                         {row.pending > 0 ? (
@@ -758,7 +930,9 @@ export function CrewWorkforcePlanningPanel({
                   ))}
                 </div>
 
-                {/* Still to name, by site */}
+                {/* Still to name, by site (hidden for now; flip SHOW_STILL_TO_NAME to bring it back) */}
+                {SHOW_STILL_TO_NAME ? (
+                <>
                 <div className="mt-4 grid border-t border-border pt-2" style={gridStyle}>
                   <div className="pr-3">
                     <p className="text-sm font-semibold">Still to name</p>
@@ -769,11 +943,12 @@ export function CrewWorkforcePlanningPanel({
                   <Fragment key={site}>
                     <div className="grid h-6 items-center" style={gridStyle}>
                       <div className="truncate pr-3 text-[0.7rem] font-medium">{site} · signed</div>
-                      {weeks.map((week) => {
+                      {columns.map((column) => {
+                        const week = mondayOf(column.from);
                         const short = stillToNameForWeek(yearProjects, site, week, "Contracted");
                         return (
                           <div
-                            key={week}
+                            key={column.key}
                             className={cn(
                               "mx-px rounded-sm text-center text-[0.65rem] font-semibold tabular-nums",
                               short > 0 ? "bg-rose-50 text-rose-700" : "",
@@ -787,11 +962,12 @@ export function CrewWorkforcePlanningPanel({
                     </div>
                     <div className="grid h-6 items-center" style={gridStyle}>
                       <div className="truncate pr-3 text-[0.7rem] text-muted-foreground">{site} · if pending won</div>
-                      {weeks.map((week) => {
+                      {columns.map((column) => {
+                        const week = mondayOf(column.from);
                         const extra = stillToNameForWeek(yearProjects, site, week, "Pending");
                         return (
                           <div
-                            key={week}
+                            key={column.key}
                             className="text-center text-[0.65rem] text-amber-800 tabular-nums"
                             title={extra > 0 ? `${site}, week of ${formatMedium(week)}: ${extra} more to name if pending jobs are won` : undefined}
                           >
@@ -802,6 +978,8 @@ export function CrewWorkforcePlanningPanel({
                     </div>
                   </Fragment>
                 ))}
+                </>
+                ) : null}
               </div>
             ) : null}
         </div>
@@ -822,6 +1000,38 @@ export function CrewWorkforcePlanningPanel({
         />
       ) : null}
 
+      {picker
+        ? (() => {
+            const project = yearProjects.find((row) => row.id === picker.projectId);
+            if (!project) return null;
+            return (
+              <PersonPicker
+                project={project}
+                replaceId={picker.replaceId}
+                top={picker.top}
+                left={picker.left}
+                people={people}
+                history={history}
+                allProjects={yearProjects}
+                onPick={(person) => pickPerson(project, picker.replaceId, person)}
+                onClose={() => setPicker(null)}
+              />
+            );
+          })()
+        : null}
+
+      {undoClear ? (
+        <div
+          role="status"
+          className="fixed bottom-20 left-1/2 z-[85] flex -translate-x-1/2 items-center gap-3 rounded-lg bg-stone-900 px-4 py-2.5 text-sm text-white shadow-lg sm:bottom-6"
+        >
+          {undoClear.name} taken off {undoClear.project.name}
+          <button type="button" onClick={undoLastClear} className="font-semibold underline underline-offset-2">
+            Undo
+          </button>
+        </div>
+      ) : null}
+
       {weekPanel ? (
         <WeekSheet
           week={weekPanel}
@@ -835,6 +1045,7 @@ export function CrewWorkforcePlanningPanel({
         />
       ) : null}
 
+
       {askDelete ? (
         <CrewConfirmDialog
           title={`Delete ${askDelete.name}?`}
@@ -845,161 +1056,6 @@ export function CrewWorkforcePlanningPanel({
         />
       ) : null}
     </div>
-  );
-}
-
-/**
- * Type names straight onto a job: one underlined line per person needed.
- * Suggestions list the people most often at that site first.
- */
-function CrewSlots({
-  project,
-  peakCrew,
-  runs,
-  weeks,
-  gridStyle,
-  allProjects,
-  people,
-  history,
-  onCrewChange,
-}: {
-  project: PlanningProject;
-  peakCrew: number;
-  runs: Run[];
-  weeks: string[];
-  gridStyle: CSSProperties;
-  allProjects: PlanningProject[];
-  people: CrewPerson[];
-  history: Map<string, PersonSiteHistory>;
-  onCrewChange: (crew: PlanningCrewMember[]) => void;
-}) {
-  const crew = project.crew ?? [];
-  // One line per person needed, no extras (more only shows if dates were cut after naming).
-  const lines = Math.max(peakCrew, crew.length);
-  const listId = `overlook-people-${project.id}`;
-  const colour = planningColour(project.workType, project.status);
-
-  const suggestions = useMemo(
-    () =>
-      people
-        .filter((person) => person.active !== false && !person.provisional)
-        .map((person) => ({ person, info: history.get(person.id) }))
-        .sort(
-          (a, b) =>
-            roleRank(a.info?.role || a.person.role) - roleRank(b.info?.role || b.person.role) ||
-            daysAtSite(b.info, project.site) - daysAtSite(a.info, project.site) ||
-            (b.info?.total ?? 0) - (a.info?.total ?? 0) ||
-            a.person.name.localeCompare(b.person.name),
-        ),
-    [people, history, project.site],
-  );
-
-  function commit(index: number, text: string) {
-    const name = text.trim();
-    const current = crew[index];
-    if (current && current.name === name) return;
-    const next = [...crew];
-    if (!name) {
-      if (index < next.length) next.splice(index, 1);
-      onCrewChange(next);
-      return;
-    }
-    const person = people.find((row) => row.name.toLowerCase() === name.toLowerCase());
-    const member: PlanningCrewMember = person
-      ? { personId: person.id, name: person.name, role: history.get(person.id)?.role || person.role || "" }
-      : { personId: `name:${name.toLowerCase()}`, name, role: "" };
-    if (next.some((row, i) => i !== index && row.personId === member.personId)) return;
-    if (index < next.length) next[index] = member;
-    else next.push(member);
-    onCrewChange(sortCrew(next, history, project.site));
-  }
-
-  const mix = crewMixLabel(crew.map((member) => member.role));
-  return (
-    <>
-      <div className="grid h-6 items-center" style={gridStyle}>
-        <p className="truncate pr-3 pl-10 text-[0.65rem] text-muted-foreground" title={mix}>
-          <span className="font-semibold text-foreground tabular-nums">
-            {crew.length}/{peakCrew}
-          </span>
-          {mix ? ` · ${mix}` : " · no one named yet"}
-        </p>
-      </div>
-      <datalist id={listId}>
-        {suggestions.map(({ person, info }) => {
-          return (
-            <option key={person.id} value={person.name}>
-              {info?.role || person.role}
-            </option>
-          );
-        })}
-      </datalist>
-      {Array.from({ length: lines }, (_, index) => {
-        const member = crew[index];
-        const clashes = member ? crewClashWeeks(allProjects, member.personId, weeks) : new Set<string>();
-        const signedFirst = member ? signedJobsInTheWay(allProjects, member.personId, project) : [];
-        return (
-          <div key={member?.personId ?? `empty-${index}`} className="grid h-7 items-center" style={gridStyle}>
-            <div className="flex min-w-0 items-center gap-2 pr-3 pl-4">
-              <span className="w-4 shrink-0 text-right text-[0.65rem] text-muted-foreground tabular-nums">
-                {index + 1}
-              </span>
-              <input
-                defaultValue={member?.name ?? ""}
-                key={member?.name ?? `blank-${index}`}
-                list={listId}
-                size={member ? Math.min(20, Math.max(5, member.name.length - 1)) : 10}
-                placeholder="Name"
-                aria-label={`${project.name} person ${index + 1}`}
-                onBlur={(event) => commit(index, event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-                }}
-                className={cn(
-                  "h-6 min-w-0 shrink border-0 border-b bg-transparent px-0.5 text-xs outline-none focus:border-stone-900",
-                  member ? "border-stone-300" : "border-stone-300 border-dashed",
-                  clashes.size ? "font-semibold text-rose-700" : "text-foreground",
-                )}
-              />
-              {member?.role ? (
-                <span className="min-w-0 truncate text-[0.65rem] text-muted-foreground" title={member.role}>
-                  {member.role}
-                </span>
-              ) : null}
-              {signedFirst.length ? (
-                <span
-                  className="shrink-0 rounded bg-rose-600 px-1 text-[0.6rem] font-semibold text-white"
-                  title={`${member?.name} is on ${signedFirst.join(", ")} (signed) at the same time. Signed work comes first.`}
-                >
-                  On signed job
-                </span>
-              ) : null}
-            </div>
-            {member
-              ? runs.map((run) => (
-                  <span
-                    key={`m-${run.start}`}
-                    className="h-1.5 rounded-full opacity-80"
-                    style={{ gridColumn: `${run.start + 2} / span ${run.length}`, gridRow: 1, backgroundColor: colour.bg }}
-                  />
-                ))
-              : null}
-            {member
-              ? weeks.map((week, weekIndex) =>
-                  clashes.has(week) && crewForWeek(project, week) > 0 ? (
-                    <span
-                      key={`c-${week}`}
-                      className="mx-px h-3 rounded-sm bg-rose-600"
-                      style={{ gridColumn: `${weekIndex + 2} / span 1`, gridRow: 1 }}
-                      title={`${member.name} is on two jobs the week of ${formatMedium(week)}`}
-                    />
-                  ) : null,
-                )
-              : null}
-          </div>
-        );
-      })}
-    </>
   );
 }
 
@@ -1116,7 +1172,7 @@ function WeekSheet({
                       />
                       <span className="min-w-0 flex-1 truncate font-medium">{project.name}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">
-                        {project.site || "No site"} · {open ? `${open} open` : "full"}
+                        {project.site || "Tender Gauging"} · {open ? `${open} open` : "full"}
                       </span>
                     </button>
                   </li>
@@ -1163,6 +1219,129 @@ function WeekSheet({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Small list right where you clicked: pick a person to add, or to swap in. */
+function PersonPicker({
+  project,
+  replaceId,
+  top,
+  left,
+  people,
+  history,
+  allProjects,
+  onPick,
+  onClose,
+}: {
+  project: PlanningProject;
+  replaceId: string | null;
+  top: number;
+  left: number;
+  people: CrewPerson[];
+  history: Map<string, PersonSiteHistory>;
+  allProjects: PlanningProject[];
+  onPick: (person: CrewPerson) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ top, left });
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const height = box.offsetHeight;
+    const width = box.offsetWidth;
+    let nextTop = top;
+    if (top + height > window.innerHeight - 8) nextTop = Math.max(8, top - height - 32);
+    const nextLeft = Math.min(left, window.innerWidth - width - 8);
+    setPos({ top: nextTop, left: Math.max(8, nextLeft) });
+  }, [top, left]);
+
+  useEffect(() => {
+    function onDown(event: MouseEvent) {
+      if (boxRef.current && !boxRef.current.contains(event.target as Node)) onClose();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onClose, { passive: true });
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onClose);
+    };
+  }, [onClose]);
+
+  const unavailable = useMemo(() => unavailableFor(project, allProjects, people), [project, allProjects, people]);
+  const onJob = useMemo(() => new Set((project.crew ?? []).map((row) => row.personId)), [project.crew]);
+  const replacing = replaceId ? (project.crew ?? []).find((row) => row.personId === replaceId) : null;
+
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return people
+      .filter((person) => person.active !== false && !person.provisional)
+      .filter((person) => !onJob.has(person.id) && !unavailable.has(person.id))
+      .map((person) => ({ person, info: history.get(person.id) }))
+      .filter(
+        ({ person, info }) =>
+          !q || person.name.toLowerCase().includes(q) || (info?.role || person.role || "").toLowerCase().includes(q),
+      )
+      .sort(
+        (a, b) =>
+          roleRank(a.info?.role || a.person.role) - roleRank(b.info?.role || b.person.role) ||
+          daysAtSite(b.info, project.site) - daysAtSite(a.info, project.site) ||
+          (b.info?.total ?? 0) - (a.info?.total ?? 0) ||
+          a.person.name.localeCompare(b.person.name),
+      );
+  }, [people, onJob, unavailable, history, query, project.site]);
+
+  return (
+    <div
+      ref={boxRef}
+      role="dialog"
+      aria-label={replacing ? `Swap ${replacing.name}` : `Add a person to ${project.name}`}
+      className="fixed z-[90] flex w-72 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl"
+      style={{ top: pos.top, left: pos.left }}
+    >
+      <div className="border-b border-border px-3 pt-2.5 pb-2">
+        <p className="mb-1.5 truncate text-xs font-semibold">
+          {replacing ? `Swap ${replacing.name} for…` : `Add to ${project.name}`}
+        </p>
+        <input
+          autoFocus
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && list[0]) onPick(list[0].person);
+          }}
+          placeholder="Type a name or role"
+          className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm"
+        />
+      </div>
+      <ul className="max-h-72 overflow-y-auto py-1">
+        {list.length === 0 ? (
+          <li className="px-3 py-2 text-xs text-muted-foreground">No one available.</li>
+        ) : (
+          list.map(({ person, info }) => (
+            <li key={person.id}>
+              <button
+                type="button"
+                onClick={() => onPick(person)}
+                className="flex w-full items-baseline gap-2 px-3 py-1.5 text-left hover:bg-muted"
+              >
+                <span className="shrink-0 text-sm font-medium">{person.name}</span>
+                <span className="min-w-0 truncate text-xs text-muted-foreground">{info?.role || person.role}</span>
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
     </div>
   );
 }
@@ -1236,11 +1415,16 @@ function ProjectSheet({
       );
   }
 
+  const unavailable = useMemo(
+    () => unavailableFor(draft, [...otherProjects, draft], people),
+    [draft, otherProjects, people],
+  );
   const candidates = useMemo(() => {
     const taken = new Set(crew.map((member) => member.personId));
     const query = crewQuery.trim().toLowerCase();
     return people
       .filter((person) => person.active !== false && !person.provisional && !taken.has(person.id))
+      .filter((person) => !unavailable.has(person.id))
       .filter((person) => !query || person.name.toLowerCase().includes(query) || (person.role || "").toLowerCase().includes(query))
       .map((person) => ({ person, info: history.get(person.id) }))
       .sort(
@@ -1250,7 +1434,7 @@ function ProjectSheet({
           (b.info?.total ?? 0) - (a.info?.total ?? 0) ||
           a.person.name.localeCompare(b.person.name),
       );
-  }, [crew, crewQuery, people, history, draft.site]);
+  }, [crew, crewQuery, people, history, draft.site, unavailable]);
 
   const full = peakCrew > 0 && crew.length >= peakCrew;
   function addMember(person: CrewPerson) {

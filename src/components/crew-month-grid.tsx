@@ -63,6 +63,8 @@ import {
   STANDARD_ROTATION_DAYS,
   dateNotesFor,
   dateNotesOn,
+  employmentStatusFor,
+  employmentStatusLabel,
   findRotationPlanAt,
   getStayNote,
   type CrewRosterBook,
@@ -552,7 +554,15 @@ const MonthRow = memo(function MonthRow({
         minWidth: daysTrackWidth,
       }}
     >
-      {padStartRem > 0 ? <div aria-hidden className="min-w-0" /> : null}
+      {/* Skipped (not mounted) days still get their own grid tracks, so every row, the header and
+          the blue month line share one column layout and line up exactly at any zoom. */}
+      {padStartRem > 0 ? (
+        <div
+          aria-hidden
+          className="min-w-0"
+          style={{ gridColumn: `span ${Math.max(1, Math.round(padStartRem / dayColRem))}` }}
+        />
+      ) : null}
                             {dayMeta.map((day, dayIndex) => {
         const iso = day.iso;
         const site = siteAt[dayIndex];
@@ -946,7 +956,7 @@ const MonthRow = memo(function MonthRow({
           </div>
         );
       })}
-      {padEndRem > 0 ? <div aria-hidden className="min-w-0" /> : null}
+
       {stayNotes.map((row) => (
         <div
           key={row.key}
@@ -1289,7 +1299,6 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   } | null>(null);
   const leftScrollRef = useRef<HTMLDivElement>(null);
   const syncingVertical = useRef(false);
-  const lastScrollTop = useRef(0);
   const dayWindowRaf = useRef<number | null>(null);
   function showFlash(message: string) {
     if (flashTimer.current) clearTimeout(flashTimer.current);
@@ -1313,6 +1322,35 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     };
   }, []);
   const mainScrollRef = useRef<HTMLDivElement>(null);
+  /** One page scroll: both header strips slide down to stay under the sticky top bar. */
+  const pageBlockRef = useRef<HTMLDivElement>(null);
+  const leftHeadRef = useRef<HTMLDivElement>(null);
+  const dayHeadRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let raf: number | null = null;
+    const place = () => {
+      raf = null;
+      const block = pageBlockRef.current;
+      const heads = [leftHeadRef.current, dayHeadRef.current];
+      if (!block || !heads[0] || !heads[1]) return;
+      const navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--crew-nav-h")) || 0;
+      const rect = block.getBoundingClientRect();
+      const headH = heads[1].offsetHeight;
+      const shift = Math.round(Math.max(0, Math.min(navH - rect.top, rect.height - headH)));
+      for (const head of heads) head!.style.transform = shift ? `translateY(${shift}px)` : "";
+    };
+    const onScroll = () => {
+      if (raf == null) raf = requestAnimationFrame(place);
+    };
+    place();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (raf != null) cancelAnimationFrame(raf);
+    };
+  }, []);
   /** Height of the day pane's horizontal scrollbar (the names column gets the same space at the bottom). */
   const [hScrollbarPx, setHScrollbarPx] = useState(0);
   useEffect(() => {
@@ -1366,7 +1404,22 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   const typeColRem = phone ? 0 : 4.5;
   const nameColRem = phone ? 7.5 : 13;
   const listColRem = typeColRem + nameColRem;
-  const dayColRem = phone ? 2.5 : 2.85;
+  // Day width snapped to whole pixels (root font size changes with the screen), so every
+  // day and month line lands on the same pixel grid and looks the same thickness all year.
+  const [rootPx, setRootPx] = useState(() =>
+    typeof window === "undefined"
+      ? 16
+      : Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
+  );
+  useEffect(() => {
+    const read = () =>
+      setRootPx(Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+  const baseDayRem = phone ? 2.5 : 2.85;
+  const dayColRem = Math.round(baseDayRem * rootPx) / rootPx;
   const daysTrackWidth = `${days.length * dayColRem}rem`;
   const dayTracks = `repeat(${days.length}, ${dayColRem}rem)`;
 
@@ -1395,12 +1448,13 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     [days, today],
   );
 
-  /** Head count per day: people shown on the calendar who are on site that day. */
+  /** Head count per day: active people shown on the calendar who are on site that day. */
   const onSiteCounts = useMemo(() => {
     const counts = new Array<number>(days.length).fill(0);
     const seen = new Set<string>();
     for (const row of rows) {
       const person = row.person;
+      if (person.active === false) continue;
       if (seen.has(person.id) || hiddenIdSet.has(person.id)) continue;
       seen.add(person.id);
       for (let index = 0; index < days.length; index += 1) {
@@ -1417,13 +1471,9 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
 
   const padStartRem = dayWindow.start * dayColRem;
   const padEndRem = Math.max(0, days.length - dayWindow.end) * dayColRem;
-  const visibleDayColumns = useMemo(() => {
-    const parts: string[] = [];
-    if (padStartRem > 0) parts.push(`${padStartRem}rem`);
-    parts.push(`repeat(${Math.max(1, visibleDayMeta.length)}, ${dayColRem}rem)`);
-    if (padEndRem > 0) parts.push(`${padEndRem}rem`);
-    return parts.join(" ");
-  }, [dayColRem, padEndRem, padStartRem, visibleDayMeta.length]);
+  // Same tracks as the header and the month line (one per day of the year), so rounding never
+  // drifts the boxes off the blue line. Unmounted days are just empty tracks.
+  const visibleDayColumns = dayTracks;
 
   const monthBands = useMemo(() => {
     const bands: { key: string; label: string; count: number; startIndex: number }[] = [];
@@ -1488,16 +1538,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     });
   }
 
-  /** Names on the left stay locked to the day rows while scrolling vertically. */
-  function syncVerticalScroll(from: "left" | "main") {
-    const left = leftScrollRef.current;
-    const main = mainScrollRef.current;
-    if (!left || !main || syncingVertical.current) return;
-    syncingVertical.current = true;
-    if (from === "main") left.scrollTop = main.scrollTop;
-    else main.scrollTop = left.scrollTop;
-    syncingVertical.current = false;
-  }
+
 
   // Virtualized rows can reset scrollLeft on re-layout, pin it back.
   const pinnedScrollLeft = useRef(0);
@@ -1630,7 +1671,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
             // Grid columns (not rem maths) so the month edge sits exactly on the day boxes at any zoom.
             style={{ gridColumn: `${band.startIndex + 1} / span ${band.count}`, gridRow: 1 }}
             className={cn(
-              "flex min-w-0 items-center justify-center overflow-hidden border-l-2 border-l-primary px-1 text-center text-xs font-semibold tracking-wide text-foreground",
+              "flex min-w-0 items-center justify-center overflow-hidden border-l border-l-primary px-1 text-center text-xs font-semibold tracking-wide text-foreground",
               Number(band.key.slice(5, 7)) % 2 === 0 && "bg-sky-50/80",
             )}
           >
@@ -1654,7 +1695,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
               "flex min-w-0 flex-col justify-center overflow-hidden border-b border-l border-slate-300 px-0.5 py-1 text-center text-xs leading-tight tabular-nums",
               day.weekend && "bg-muted/60",
               day.monthIndex % 2 === 1 && !day.weekend && "bg-sky-50/50",
-              day.monthStartDay && "border-l-2 border-l-primary",
+              day.monthStartDay && "border-l-primary",
               day.isToday && "bg-rose-50 font-bold text-rose-700",
             )}
           >
@@ -1771,12 +1812,14 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
       const index = CREW_CATEGORY_ORDER.indexOf(value);
       return index === -1 ? CREW_CATEGORY_ORDER.length : index;
     };
-    const sorted = [...rows].sort(
-      (a, b) =>
-        roleRank(a.displayRole || a.person.role) - roleRank(b.displayRole || b.person.role) ||
-        categoryRank(crewCategoryFor(a.person)) - categoryRank(crewCategoryFor(b.person)) ||
-        a.person.name.localeCompare(b.person.name),
-    );
+    const sorted = [...rows]
+      .filter((row) => row.person.active !== false)
+      .sort(
+        (a, b) =>
+          roleRank(a.displayRole || a.person.role) - roleRank(b.displayRole || b.person.role) ||
+          categoryRank(crewCategoryFor(a.person)) - categoryRank(crewCategoryFor(b.person)) ||
+          a.person.name.localeCompare(b.person.name),
+      );
     const out: { role: string; people: CrewPerson[] }[] = [];
     for (const row of sorted) {
       const role = normalizeRole(row.displayRole || row.person.role);
@@ -1789,6 +1832,38 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     }
     return out;
   }, [rows]);
+
+  /** Pause / terminated / resignation / retirement — under See more, not in the main list. */
+  const seeMoreGroups = useMemo(() => {
+    const roleRank = (value: string) => {
+      const key = normalizeRole(value);
+      const index = (CREW_ROLE_ORDER as readonly string[]).indexOf(key as (typeof CREW_ROLE_ORDER)[number]);
+      return index === -1 ? CREW_ROLE_ORDER.length : index;
+    };
+    const sorted = [...rows]
+      .filter((row) => row.person.active === false && !hiddenIdSet.has(row.person.id))
+      .sort(
+        (a, b) =>
+          roleRank(a.displayRole || a.person.role) - roleRank(b.displayRole || b.person.role) ||
+          a.person.name.localeCompare(b.person.name),
+      );
+    const seen = new Set<string>();
+    const out: { role: string; people: CrewPerson[] }[] = [];
+    for (const row of sorted) {
+      if (seen.has(row.person.id)) continue;
+      seen.add(row.person.id);
+      const role = normalizeRole(row.displayRole || row.person.role);
+      const last = out[out.length - 1];
+      if (!last || last.role !== role) out.push({ role, people: [row.person] });
+      else last.people.push(row.person);
+    }
+    return out;
+  }, [hiddenIdSet, rows]);
+  const seeMoreCount = useMemo(
+    () => seeMoreGroups.reduce((sum, group) => sum + group.people.length, 0),
+    [seeMoreGroups],
+  );
+  const [seeMoreOpen, setSeeMoreOpen] = useState(false);
 
   function openDay(personId: string, iso: string) {
     if (onOpenDay) onOpenDay(personId, iso);
@@ -2734,7 +2809,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     Boolean(cellMenu && menuOps && showReturnWindow(menuOps, cellMenu.iso));
 
   return (
-    <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
+    <section className="min-w-0 overflow-clip rounded-2xl border border-border bg-card">
       <div className="border-b border-border px-2 py-2 sm:px-4 sm:py-3">
         {flash || pickStayOut ? (
           // Floating, so the rows never jump under the mouse after an action.
@@ -2922,18 +2997,18 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
       </div>
 
       {/* Type/Name fixed left; date header + boxes share one pane, scrollbar at the bottom. */}
-      <div className="flex min-h-0 overflow-hidden" style={{ maxHeight: "var(--app-board-max-h)" }}>
+      {/* One page scroll: no inner vertical scroll. The header row sticks under the top bar;
+          the day header follows the day pane sideways. */}
+      <div ref={pageBlockRef}>
+        <div className="flex">
           <div
             className="flex shrink-0 flex-col overflow-hidden border-r border-border"
             style={{ width: `${listColRem}rem` }}
           >
-            {listHeader}
-            <div
-              ref={leftScrollRef}
-              // No scrollbar of its own: it follows the day pane (which owns the scrollbars).
-              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              onScroll={() => syncVerticalScroll("left")}
-            >
+            <div ref={leftHeadRef} className="relative z-30 border-b border-border bg-card will-change-transform">
+              {listHeader}
+            </div>
+            <div ref={leftScrollRef} className="overflow-x-hidden">
             {groups.length === 0 ? (
               <p className="px-3 py-8 text-sm text-muted-foreground">No crew.</p>
             ) : (
@@ -3209,6 +3284,90 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
                 );
               })
             )}
+            {seeMoreCount ? (
+              <div className="border-t border-border">
+                <button
+                  type="button"
+                  aria-expanded={seeMoreOpen}
+                  onClick={() => setSeeMoreOpen((open) => !open)}
+                  className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-semibold text-foreground hover:bg-muted/50"
+                >
+                  {seeMoreOpen ? (
+                    <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+                  ) : (
+                    <ChevronRight className="size-3.5 shrink-0" aria-hidden />
+                  )}
+                  See more
+                  <span className="font-medium text-muted-foreground">({seeMoreCount})</span>
+                </button>
+                {seeMoreOpen
+                  ? seeMoreGroups.map((group, groupIndex) => (
+                      <div key={`see-more-list-${group.role}`}>
+                        <div className="sticky top-0 z-10 h-10">
+                          <CrewRoleHeader
+                            role={roleSectionTitle(group.role)}
+                            count={group.people.length}
+                            spaced={false}
+                            className={cn(
+                              "h-10 border-y border-slate-300 bg-slate-200 px-3 py-0 shadow-sm",
+                              groupIndex > 0 && "border-t-2",
+                            )}
+                          />
+                        </div>
+                        {group.people.map((person) => {
+                          const category = crewCategoryFor(person);
+                          const status = roster
+                            ? employmentStatusLabel(employmentStatusFor(roster, person.id))
+                            : "Inactive";
+                          return (
+                            <div
+                              key={`see-more-${person.id}`}
+                              className="flex h-11 items-stretch bg-card"
+                            >
+                              <div
+                                className={cn(
+                                  "flex items-center overflow-hidden border-r border-border px-1.5",
+                                  phone && "hidden",
+                                )}
+                                style={{ width: `${typeColRem}rem` }}
+                              >
+                                <span
+                                  className={cn(
+                                    "block w-full truncate text-sm font-medium leading-tight tracking-wide uppercase",
+                                    category === "Local"
+                                      ? "text-teal-800"
+                                      : category === "Subcontractor"
+                                        ? "text-amber-800"
+                                        : category === "Temporary"
+                                          ? "text-stone-700"
+                                          : "text-blue-700",
+                                  )}
+                                >
+                                  {crewCategoryLabel(category)}
+                                </span>
+                              </div>
+                              <div className="flex min-w-0 flex-1 items-center py-1 pr-1 pl-1">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpen(person.id)}
+                                  className="min-w-0 flex-1 px-1.5 py-1 text-left hover:bg-muted/40"
+                                >
+                                  <span className="flex min-w-0 items-center gap-1.5">
+                                    <span className="truncate text-sm font-medium">{person.name}</span>
+                                    <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[0.625rem] font-semibold text-muted-foreground">
+                                      {status}
+                                    </span>
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))
+                  : null}
+              </div>
+            ) : null}
             {/* Same height as the day pane's bottom scrollbar, so names and boxes line up all the way down. */}
             <div aria-hidden style={{ height: hScrollbarPx }} />
             </div>
@@ -3216,20 +3375,19 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
 
           <div
             ref={mainScrollRef}
-            className="crew-days-h-scroll min-w-0 flex-1 overflow-auto"
+            className="crew-days-h-scroll min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
             onScroll={() => {
               const main = mainScrollRef.current;
               if (!main) return;
               pinnedScrollLeft.current = main.scrollLeft;
-              // Horizontal scrub must stay native, only sync names on vertical moves.
-              if (main.scrollTop !== lastScrollTop.current) {
-                lastScrollTop.current = main.scrollTop;
-                syncVerticalScroll("main");
-              }
               refreshDayWindow();
             }}
           >
-          <div className="sticky top-0 z-30 border-b border-border bg-card">{daysHeader}</div>
+          {/* Day header lives in the day pane (so it always lines up with the boxes) and is
+              slid down with the page so it stays under the top bar. */}
+          <div ref={dayHeadRef} className="relative z-30 border-b border-border bg-card will-change-transform">
+            {daysHeader}
+          </div>
           <div className="relative">
           {/* Month rule: one straight blue line from the header to the bottom, over rows and role bars.
               Laid out on the same grid columns as the day boxes so it lines up at any zoom. */}
@@ -3243,7 +3401,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
                 <div
                   key={`rule-${band.key}`}
                   data-month-rule
-                  className="h-full w-0.5 bg-primary"
+                  className="h-full w-px bg-primary"
                   style={{ gridColumn: band.startIndex + 1, gridRow: 1 }}
                 />
               ) : null,
@@ -3295,8 +3453,59 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
               );
             })
           )}
+          {seeMoreCount ? (
+            <div>
+              <div
+                className="h-10 border-y border-border bg-card"
+                style={{ width: daysTrackWidth, minWidth: daysTrackWidth }}
+                aria-hidden
+              />
+              {seeMoreOpen
+                ? seeMoreGroups.map((group, groupIndex) => (
+                    <div key={`see-more-days-${group.role}`}>
+                      <div
+                        className={cn(
+                          "h-10 border-y border-slate-300 bg-slate-200",
+                          groupIndex > 0 && "border-t-2",
+                        )}
+                        style={{ width: daysTrackWidth, minWidth: daysTrackWidth }}
+                        aria-hidden
+                      />
+                      {group.people.map((person) => (
+                        <MonthRow
+                          key={`see-more-days-${person.id}`}
+                          person={person}
+                          opsEntry={opsBook[person.id]}
+                          draft={paintOverlay?.personId === person.id ? paintOverlay : null}
+                          stopoverBook={stopoverBook}
+                          flightBook={flightBook}
+                          roster={roster}
+                          travelHubs={travelHubs}
+                          siteList={siteList}
+                          paintBrush={
+                            pendingPlace && pendingPlace.personId === person.id && !draft
+                              ? { kind: "site", code: pendingPlace.siteCode }
+                              : paintBrush
+                          }
+                          canEdit={canEdit}
+                          year={year}
+                          dayMeta={visibleDayMeta}
+                          gridColumns={visibleDayColumns}
+                          daysTrackWidth={daysTrackWidth}
+                          dayColRem={dayColRem}
+                          padStartRem={padStartRem}
+                          padEndRem={padEndRem}
+                          actions={rowActions}
+                        />
+                      ))}
+                    </div>
+                  ))
+                : null}
+            </div>
+          ) : null}
           </div>
           </div>
+        </div>
       </div>
 
       {rowMenu ? (

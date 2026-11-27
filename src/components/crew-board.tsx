@@ -607,13 +607,18 @@ export function CrewBoard({
   );
 
   // Trial page: one-time 2027 starter when that year is still empty.
+  // Save outside the setState updater — localStorage sync notifies CrewSyncStatus,
+  // and updating that during a setState updater trips React's render warning.
   useEffect(() => {
     if (boardView !== "planning") return;
+    let seededBook: WorkforcePlanningBook | null = null;
     setPlanningBook((current) => {
       const { book, seeded } = ensureYearSeeded(current, scheduleYear);
-      if (seeded) savePlanningBook(book);
-      return seeded ? book : current;
+      if (!seeded) return current;
+      seededBook = book;
+      return book;
     });
+    if (seededBook) savePlanningBook(seededBook);
   }, [boardView, scheduleYear]);
 
   /** Overview / list / travel follow the selected year (live today inside the current year). */
@@ -934,9 +939,10 @@ export function CrewBoard({
   }, [boardView, employeeSort, query, role, site, workingRows]);
 
   const calendarRows = useMemo(() => {
-    // Month / Year: same Search + Role + Site filters as List / Employees.
+    // Month / Year: same Search + Role + Site filters. Include inactive so they
+    // land under the calendar “See more” section (active stay in the main list).
     const needle = query.trim().toLowerCase();
-    const source = workingRows.filter((row) => {
+    const source = overview.rows.filter((row) => {
       const roles = row.person.roles?.length ? row.person.roles : [row.person.role];
       if (role && !roles.includes(role)) return false;
       if (site && row.site !== site) return false;
@@ -949,7 +955,7 @@ export function CrewBoard({
       }
       return true;
     });
-    const out: { person: (typeof workingRows)[number]["person"]; displayRole: string }[] = [];
+    const out: { person: (typeof overview.rows)[number]["person"]; displayRole: string }[] = [];
     for (const row of source) {
       if (scheduleView.hiddenPersonIds.includes(row.person.id)) continue;
       const memberships = membershipsForPerson(scheduleView, row.person.id, row.person.role);
@@ -960,7 +966,7 @@ export function CrewBoard({
       }
     }
     return out;
-  }, [query, role, scheduleView, site, workingRows]);
+  }, [overview.rows, query, role, scheduleView, site]);
 
   const hiddenPeople = useMemo(() => {
     const byId = new Map(overview.rows.map((row) => [row.person.id, row.person]));
@@ -1034,7 +1040,7 @@ export function CrewBoard({
         className={cn(
           boardView === "overview" || boardView === "planning"
             ? ""
-            : "overflow-hidden rounded-2xl border border-border bg-card",
+            : "overflow-clip rounded-2xl border border-border bg-card",
         )}
       >
         {boardView !== "overview" &&
@@ -1192,10 +1198,9 @@ export function CrewBoard({
           <KeepAlive active={boardView === "year"} live={boardView === "overview"}>
           <div
             className={cn(
-              "overflow-auto border-t border-border p-3 sm:p-4",
+              "overflow-x-auto border-t border-border p-3 sm:p-4",
               boardView !== "year" && "hidden",
             )}
-            style={{ maxHeight: "var(--app-board-max-h)" }}
           >
             <CrewYearTape
               year={scheduleYear}
@@ -1257,7 +1262,7 @@ export function CrewBoard({
           >
           <div
             className={cn(
-              "flex min-w-0 flex-col gap-4 overflow-x-hidden border-t border-border p-3 sm:p-4",
+              "flex min-w-0 flex-col gap-4 overflow-x-clip border-t border-border p-3 sm:p-4",
               boardView !== "month" && "hidden",
             )}
           >
@@ -1826,10 +1831,9 @@ export function CrewBoard({
           <KeepAlive active={boardView === "employees"}>
           <div
             className={cn(
-              "overflow-y-auto border-t border-border",
+              "border-t border-border",
               boardView !== "employees" && "hidden",
             )}
-            style={{ maxHeight: "var(--app-board-max-h)" }}
           >
             {employeeEditId ? (
               <div className="border-b border-border bg-muted/20 p-4">
@@ -1984,7 +1988,6 @@ export function CrewBoard({
                       <p className="text-xs text-muted-foreground">
                         {roleLabel(row.person)}
                         {` · ${crewCategoryFor(row.person)}`}
-                        {row.person.manual ? " · Manual" : ""}
                       </p>
                     </button>
                     <span
@@ -2111,8 +2114,7 @@ export function CrewBoard({
         ) : null}
 
         <div
-          className={cn("min-w-0 overflow-auto", boardView !== "list" && "hidden")}
-          style={{ maxHeight: "var(--app-board-max-h)" }}
+          className={cn("min-w-0 overflow-x-auto", boardView !== "list" && "hidden")}
         >
           <div className="sticky top-0 z-10 hidden min-w-[56rem] sm:grid grid-cols-[minmax(9rem,1.2fr)_4.5rem_6.5rem_7rem_6.5rem_6.5rem_6rem_5.5rem_5.5rem] gap-2 border-b border-border bg-card px-4 py-2 text-[0.8125rem] font-medium tracking-wide text-muted-foreground uppercase">
             <span>Employee</span>

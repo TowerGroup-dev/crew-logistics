@@ -78,7 +78,7 @@ export function roleRank(role: string | null | undefined): number {
   return 6;
 }
 
-const ROLE_GROUPS = ["Manager", "Foreman", "Surveyor", "Mechanic", "Operator", "Labourer", "Other"];
+export const ROLE_GROUPS = ["Manager", "Foreman", "Surveyor", "Mechanic", "Operator", "Labourer", "Other"];
 
 /** "1 Manager · 6 Operators · 4 Labourers", in role order. */
 export function crewMixLabel(roles: string[]): string {

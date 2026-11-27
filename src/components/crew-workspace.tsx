@@ -64,7 +64,7 @@ export function CrewWorkspace() {
   }, [pathname, router]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-5 overflow-x-hidden">
+    <div className="flex min-w-0 flex-col gap-5 overflow-x-clip">
       <Suspense fallback={null}>
         <CrewNav
           view={view}

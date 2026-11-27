@@ -112,6 +112,21 @@ export function CrewNav({
   /** Avoid SSR/client mismatch for sync label and reminder badge (local data). */
   const [clientReady, setClientReady] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  // Sticky headers below the nav (e.g. the Calendar day header) sit at --crew-nav-h.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const measure = () => {
+      const sticky = getComputedStyle(nav).position === "sticky" && nav.offsetParent !== null;
+      root.style.setProperty("--crew-nav-h", sticky ? `${nav.offsetHeight}px` : "0px");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
   const year =
     yearParam && Number.isInteger(yearParam) ? yearParam : CREW_SCHEDULE.year || new Date().getFullYear();
   const activeView = view || (
@@ -200,7 +215,7 @@ export function CrewNav({
 
   return (
     <>
-    <nav className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
+    <nav ref={navRef} className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-1.5 sm:py-2">
         {/* Phones use the tab bar at the bottom instead. */}
         <div className="-mb-px hidden flex-wrap items-center gap-1 sm:flex">

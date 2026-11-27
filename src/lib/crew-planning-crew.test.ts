@@ -107,3 +107,31 @@ describe("placement helpers", () => {
     );
   });
 });
+
+describe("day and week headcount", () => {
+  it("a mid-week change counts the busiest day, not both phases added", async () => {
+    const lib = await import("@/lib/crew-workforce-planning");
+    const project = {
+      id: "t",
+      year: 2027,
+      name: "T",
+      site: "Iqaluit",
+      location: "",
+      workType: "Civil" as const,
+      status: "Contracted" as const,
+      notes: "",
+      crew: [],
+      // Starts Wednesday 9 Jun with 5; from Saturday 12 Jun it is 7.
+      phases: [
+        { from: "2027-06-09", to: "2027-06-11", crew: 5 },
+        { from: "2027-06-12", to: "2027-06-30", crew: 7 },
+      ],
+    };
+    expect(lib.crewForDay(project, "2027-06-07")).toBe(0);
+    expect(lib.crewForDay(project, "2027-06-08")).toBe(0);
+    expect(lib.crewForDay(project, "2027-06-09")).toBe(5);
+    expect(lib.crewForDay(project, "2027-06-12")).toBe(7);
+    // Week of 7 Jun: busiest day is 7 (not 5 + 7 = 12).
+    expect(lib.crewForWeek(project, "2027-06-07")).toBe(7);
+  });
+});
