@@ -46,6 +46,66 @@ export function columnTracks(columns: Column[]): string {
   return columns.map((column) => (column.day ? "minmax(1.6rem, 1.4fr)" : "minmax(0, 1fr)")).join(" ");
 }
 
+/** Month name above the chart: tap to zoom into that month's weeks, tap again for the year. */
+export function MonthLabel({
+  span,
+  openMonth,
+  onOpenMonth,
+}: {
+  span: { label: string; key: string; start: number; length: number };
+  openMonth: string | null;
+  onOpenMonth: (month: string | null) => void;
+}) {
+  const open = openMonth === span.key;
+  const outside = Boolean(openMonth) && !open;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenMonth(open ? null : span.key)}
+      className={cn(
+        "mb-1 truncate rounded-md px-1 py-0.5 text-left text-xs font-semibold hover:bg-muted",
+        open ? "bg-stone-900 text-white hover:bg-stone-800" : outside ? "text-muted-foreground" : "text-foreground",
+      )}
+      style={{ gridColumn: `${span.start + 2} / span ${span.length}` }}
+      title={open ? "Back to the whole year" : `See ${span.label} week by week`}
+    >
+      {span.label}
+      {open ? " · weeks" : ""}
+    </button>
+  );
+}
+
+const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Week number or day box at the top of the chart. Roomier labels when a month is open. */
+export function ColumnHeadLabel({ column, zoomed }: { column: Column; zoomed: boolean }) {
+  const date = new Date(`${column.from}T12:00:00`);
+  const dayIndex = (date.getDay() + 6) % 7;
+  const dayNum = Number(column.from.slice(8, 10));
+  if (column.day) {
+    const weekend = dayIndex >= 5;
+    return (
+      <span className={cn("block leading-tight", weekend && "text-muted-foreground")}>
+        <span className="block text-[0.6rem] font-medium uppercase">{zoomed ? WEEKDAY_SHORT[dayIndex] : WEEKDAY_LETTERS[dayIndex]}</span>
+        <span className={cn("block", zoomed && "text-sm")}>{dayNum}</span>
+      </span>
+    );
+  }
+  if (!zoomed) return <>{dayNum}</>;
+  const end = addDays(column.from, 6);
+  const endMonth = MONTH_SHORT[Number(end.slice(5, 7)) - 1];
+  const startMonth = MONTH_SHORT[Number(column.from.slice(5, 7)) - 1];
+  return (
+    <span className="block leading-tight">
+      <span className="block text-sm font-semibold text-foreground">
+        {dayNum} {startMonth !== endMonth ? startMonth : ""}
+      </span>
+      <span className="block text-[0.6rem]">to {Number(end.slice(8, 10))} {endMonth}</span>
+    </span>
+  );
+}
+
 export const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 /** Short camp code for the Calendar line (IQA, POND, …). */
@@ -70,8 +130,13 @@ export function CrewOverlookPeople({
   onCrewChange,
   openWeek,
   onOpenWeek,
+  openMonth,
+  onOpenMonth,
 }: {
   weeks: string[];
+  /** Month zoomed into its weeks (shared with the Jobs view). */
+  openMonth: string | null;
+  onOpenMonth: (month: string | null) => void;
   /** Week opened into days (shared with the Jobs view). */
   openWeek: string | null;
   onOpenWeek: (week: string | null) => void;
@@ -88,12 +153,12 @@ export function CrewOverlookPeople({
   const columns = useMemo(() => buildColumns(weeks, openWeek), [weeks, openWeek]);
 
   const monthSpans = useMemo(() => {
-    const spans: { label: string; start: number; length: number }[] = [];
+    const spans: { label: string; key: string; start: number; length: number }[] = [];
     columns.forEach((column, index) => {
       const label = MONTHS[Number(column.from.slice(5, 7)) - 1];
       const last = spans[spans.length - 1];
       if (last && last.label === label) last.length += 1;
-      else spans.push({ label, start: index, length: 1 });
+      else spans.push({ label, key: column.from.slice(0, 7), start: index, length: 1 });
     });
     return spans;
   }, [columns]);
@@ -147,7 +212,7 @@ export function CrewOverlookPeople({
         />
         <span>
           Top bar = planned job (draft). Grey line = where the Calendar already has them. Click a box to place or
-          move someone. Click a week number to see its days.
+          move someone. Tap a month for its weeks, then a week for its days.
         </span>
       </div>
 
@@ -170,15 +235,17 @@ export function CrewOverlookPeople({
 
           {/* Month row */}
           <div className="relative grid" style={gridStyle}>
-            <div />
+            <div className="pb-0.5 text-[0.65rem] font-medium text-muted-foreground">
+              {openMonth ? (
+                <button type="button" onClick={() => onOpenMonth(null)} className="font-semibold text-foreground hover:underline">
+                  Back to year
+                </button>
+              ) : (
+                "Tap a month for its weeks"
+              )}
+            </div>
             {monthSpans.map((span) => (
-              <div
-                key={`${span.label}-${span.start}`}
-                className="pb-0.5 pl-1 text-xs font-semibold text-foreground"
-                style={{ gridColumn: `${span.start + 2} / span ${span.length}` }}
-              >
-                {span.label}
-              </div>
+              <MonthLabel key={`${span.label}-${span.start}`} span={span} openMonth={openMonth} onOpenMonth={onOpenMonth} />
             ))}
           </div>
           {/* Week / day row */}
@@ -190,7 +257,7 @@ export function CrewOverlookPeople({
                 </button>
               ) : (
                 <>
-                  Week of <span className="normal-case tracking-normal">(click to see days)</span>
+                  <span className="normal-case tracking-normal">Tap a week for its days</span>
                 </>
               )}
             </div>
@@ -207,15 +274,7 @@ export function CrewOverlookPeople({
                   )}
                   title={column.day ? `${formatMedium(column.from)} (click to close)` : `Week of ${formatMedium(column.from)}: click to see days`}
                 >
-                  {column.day ? (
-                    <span className="block leading-tight">
-                      {WEEKDAY_LETTERS[(new Date(`${column.from}T12:00:00`).getDay() + 6) % 7]}
-                      <br />
-                      {Number(column.from.slice(8, 10))}
-                    </span>
-                  ) : (
-                    Number(column.from.slice(8, 10))
-                  )}
+                  <ColumnHeadLabel column={column} zoomed={Boolean(openMonth)} />
                   <span className="absolute bottom-0 left-0 h-2 w-px bg-stone-500" aria-hidden />
                 </button>
               );

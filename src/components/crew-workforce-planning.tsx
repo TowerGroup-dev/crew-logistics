@@ -6,6 +6,8 @@ import { cn } from "@/lib/cn";
 import { addDays, formatMedium } from "@/lib/dates";
 import { CrewConfirmDialog } from "@/components/crew-confirm-dialog";
 import {
+  ColumnHeadLabel,
+  MonthLabel,
   buildColumns,
   columnTracks,
   CrewOverlookPeople,
@@ -314,16 +316,28 @@ export function CrewWorkforcePlanningPanel({
     for (let cursor = first; cursor <= last; cursor = addDays(cursor, 7)) out.push(cursor);
     return out;
   }, [projects, year]);
+  /** Month zoomed into its weeks ("2027-06"), shared by Jobs and People. */
+  const [openMonth, setOpenMonthState] = useState<string | null>(null);
   const weeks = useMemo(() => {
+    if (openMonth) {
+      const first = `${openMonth}-01`;
+      const last = `${openMonth}-31`;
+      const inMonth = allWeeks.filter((week) => week <= last && addDays(week, 6) >= first);
+      if (inMonth.length) return inMonth;
+    }
     if (fullYearView) return allWeeks;
     // Lost bids are not real work, so they never keep a week on screen.
     const shown = allWeeks.filter((week) =>
       projects.some((row) => row.status !== "Lost" && crewForWeek(row, week) > 0),
     );
     return shown.length ? shown : allWeeks;
-  }, [allWeeks, fullYearView, projects]);
+  }, [allWeeks, fullYearView, projects, openMonth]);
   /** Week opened into its 7 days (shared by the Jobs and People views). */
   const [openWeek, setOpenWeek] = useState<string | null>(null);
+  function setOpenMonth(month: string | null) {
+    setOpenMonthState(month);
+    setOpenWeek(null);
+  }
   const columns = useMemo(() => buildColumns(weeks, openWeek), [weeks, openWeek]);
   /** Column indexes that follow hidden weeks. */
   const gapStarts = useMemo(() => {
@@ -376,12 +390,12 @@ export function CrewWorkforcePlanningPanel({
 
   /** Month label spans across the week columns. */
   const monthSpans = useMemo(() => {
-    const spans: { label: string; start: number; length: number }[] = [];
+    const spans: { label: string; key: string; start: number; length: number }[] = [];
     columns.forEach((column, index) => {
       const month = Number(column.from.slice(5, 7)) - 1;
       const last = spans[spans.length - 1];
       if (last && last.label === MONTHS[month]) last.length += 1;
-      else spans.push({ label: MONTHS[month], start: index, length: 1 });
+      else spans.push({ label: MONTHS[month], key: column.from.slice(0, 7), start: index, length: 1 });
     });
     return spans;
   }, [columns]);
@@ -519,6 +533,8 @@ export function CrewWorkforcePlanningPanel({
           weeks={weeks}
           openWeek={openWeek}
           onOpenWeek={setOpenWeek}
+          openMonth={openMonth}
+          onOpenMonth={setOpenMonth}
           projects={yearProjects}
           people={people}
           history={history}
@@ -650,15 +666,22 @@ export function CrewWorkforcePlanningPanel({
 
             {/* Month row */}
             <div className="relative grid" style={gridStyle}>
-              <div />
+              <div className="pb-0.5 text-[0.65rem] font-medium text-muted-foreground">
+                {openMonth ? (
+                  <button type="button" onClick={() => setOpenMonth(null)} className="font-semibold text-foreground hover:underline">
+                    Back to year
+                  </button>
+                ) : (
+                  "Tap a month for its weeks"
+                )}
+              </div>
               {monthSpans.map((span) => (
-                <div
+                <MonthLabel
                   key={`${span.label}-${span.start}`}
-                  className="pb-0.5 pl-1 text-xs font-semibold text-foreground"
-                  style={{ gridColumn: `${span.start + 2} / span ${span.length}` }}
-                >
-                  {span.label}
-                </div>
+                  span={span}
+                  openMonth={openMonth}
+                  onOpenMonth={setOpenMonth}
+                />
               ))}
             </div>
             {/* Week row */}
@@ -675,7 +698,7 @@ export function CrewWorkforcePlanningPanel({
                   </span>
                 ) : (
                   <>
-                    Week of <span className="normal-case tracking-normal">(click to see days)</span>
+                    <span className="normal-case tracking-normal">Tap a week for its days</span>
                   </>
                 )}
               </div>
@@ -694,15 +717,7 @@ export function CrewWorkforcePlanningPanel({
                       : `Week of Monday ${formatMedium(column.from)}: click to see its days`
                   }
                 >
-                  {column.day ? (
-                    <span className="block leading-tight">
-                      {WEEKDAY_LETTERS[(new Date(`${column.from}T12:00:00`).getDay() + 6) % 7]}
-                      <br />
-                      {Number(column.from.slice(8, 10))}
-                    </span>
-                  ) : (
-                    Number(column.from.slice(8, 10))
-                  )}
+                  <ColumnHeadLabel column={column} zoomed={Boolean(openMonth)} />
                   <span className="absolute bottom-0 left-0 h-2 w-px bg-stone-500" aria-hidden />
                 </button>
               ))}
