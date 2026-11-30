@@ -115,8 +115,10 @@ export type RosterRotationPlan = {
 /** Standard on-site length (6 weeks). Place/forms stop here unless extending past. */
 export const DEFAULT_ROTATION_DAYS = 42;
 export const STANDARD_ROTATION_DAYS = 42;
-/** Absolute ceiling when Katrina extends past 6 weeks. */
-export const MAX_ROTATION_DAYS = 120;
+/** Absolute ceiling for one stay (long winter stays, e.g. 30 Nov to 30 Jun, are 213 days). */
+export const MAX_ROTATION_DAYS = 366;
+/** How far the Month strip runs into next year, so a late-year drag can reach the summer. */
+export const CALENDAR_SPILL_DAYS = 213;
 /** How far before Arrival a planned-arrival window may start (mouse paint / right-click). */
 export const PLANNED_ARRIVAL_LEAD_DAYS = 21;
 /** Excel-style stay note on the bar (e.g. "Linger for snow"). */

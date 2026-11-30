@@ -21,6 +21,7 @@ import {
   Eye,
   EyeOff,
   MapPin,
+  MousePointerClick,
   Pencil,
   PlaneLanding,
   PlaneTakeoff,
@@ -57,6 +58,7 @@ import { type PlaceRotationInput } from "@/components/crew-place-dialog";
 import { emptyCrewOps, opsFor, type CrewOpsBook, type CrewPersonOps } from "@/lib/crew-ops";
 import { BOOK_BEFORE_ARRIVAL_DAYS } from "@/lib/crew-rotations";
 import {
+  CALENDAR_SPILL_DAYS,
   MAX_ROTATION_DAYS,
   MAX_STAY_NOTE_CHARS,
   PLANNED_ARRIVAL_LEAD_DAYS,
@@ -1388,11 +1390,11 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
 
   /**
    * Year strip: 1 Jan → Dec 31, then on into next year (up to max stay length)
-   * so a drag from late November can reach March without switching years.
+   * so a drag from late November can reach the end of June without switching years.
    */
   const days = useMemo(() => {
     const start = `${year}-01-01`;
-    const end = addDays(`${year}-12-31`, MAX_ROTATION_DAYS - 1);
+    const end = addDays(`${year}-12-31`, CALENDAR_SPILL_DAYS);
     const list: string[] = [];
     for (let d = start; d <= end; d = addDays(d, 1)) list.push(d);
     return list;
@@ -4067,15 +4069,25 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
                       {(showAddStay || showArrival || showGoingHome) ? (
                         <div className="mx-1 my-1.5 border-t border-border" role="separator" />
                       ) : null}
-                      <Action
-                        icon={CalendarPlus}
-                        label="Extend stay"
-                        onPick={() => {
-                          setPickStayOut({ personId: cellMenu.personId, stintFrom: stint.from });
-                          closeCellMenu();
-                          showFlash("Click the new last day · Esc to cancel");
-                        }}
-                      />
+                      <Branch id="extend" label="Extend stay" icon={CalendarPlus}>
+                        <ExtendStayDateForm
+                          currentLast={stayLast}
+                          minDate={stint.from}
+                          onSet={(lastDay) => {
+                            setStayLastInclusiveDay(cellMenu.personId, lastDay, stint.from);
+                            closeCellMenu();
+                          }}
+                        />
+                        <div className="mx-1 my-1 border-t border-border" role="separator" />
+                        <Sub
+                          icon={MousePointerClick}
+                          label="Pick the day on the calendar"
+                          onPick={() => {
+                            setPickStayOut({ personId: cellMenu.personId, stintFrom: stint.from });
+                            showFlash("Click the new last day · Esc to cancel");
+                          }}
+                        />
+                      </Branch>
                     </>
                   ) : null}
 
@@ -4473,6 +4485,53 @@ function DateNoteEditor({
 }
 
 /** Submenu pinned to its row; measures the viewport and only flips/scrolls when needed. */
+/** Extend stay > type the new last day on site (any year, e.g. 30 Jun 2027). */
+function ExtendStayDateForm({
+  currentLast,
+  minDate,
+  onSet,
+}: {
+  currentLast: string | null;
+  minDate: string;
+  onSet: (lastDay: string) => void;
+}) {
+  const [value, setValue] = useState(currentLast || minDate);
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= minDate;
+  const changed = valid && value !== currentLast;
+  return (
+    <form
+      className="grid gap-1.5 px-2.5 py-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (changed) onSet(value);
+      }}
+    >
+      <label className="grid gap-1 text-xs text-muted-foreground">
+        New last day on site
+        <input
+          type="date"
+          value={value}
+          min={minDate}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => event.stopPropagation()}
+          className="h-9 rounded-lg border border-input bg-background px-2 text-sm text-foreground"
+          autoFocus
+        />
+      </label>
+      {currentLast ? (
+        <p className="text-[0.7rem] text-muted-foreground">Now ends {formatMedium(currentLast)}</p>
+      ) : null}
+      <button
+        type="submit"
+        disabled={!changed}
+        className="h-8 rounded-lg bg-stone-900 px-3 text-sm font-semibold text-white hover:bg-stone-800 disabled:opacity-40"
+      >
+        {valid && currentLast && value < currentLast ? "End stay earlier" : "Extend stay"}
+      </button>
+    </form>
+  );
+}
+
 function CellMenuFlyoutBranch({
   id,
   label,
