@@ -31,8 +31,8 @@ describe("crew-workforce-planning", () => {
     expect(again.book.projects[0]?.name).toBe("Renamed WTP");
   });
 
-  it("does not seed years other than 2027 when empty", () => {
-    const result = ensureYearSeeded(emptyPlanningBook(), 2026);
+  it("does not seed years with no forecast or B2W hours", () => {
+    const result = ensureYearSeeded(emptyPlanningBook(), 2025);
     expect(result.seeded).toBe(false);
     expect(result.book.projects).toEqual([]);
   });

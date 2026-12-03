@@ -18,7 +18,8 @@
     "data:pull": "node scripts/live-data.mjs pull",
     "data:sync": "node scripts/live-data.mjs sync",
     "data:push": "node scripts/live-data.mjs push",
-    "data:status": "node scripts/live-data.mjs status"
+    "data:status": "node scripts/live-data.mjs status",
+    "data:b2w": "node scripts/b2w-import.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

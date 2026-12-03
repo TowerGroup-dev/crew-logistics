@@ -3511,7 +3511,7 @@ export const CREW_SCHEDULE_DATA = {
     },
     {
       "id": "bernie-labourer",
-      "name": "Bernie",
+      "name": "Bernie Coutu",
       "role": "Labourer",
       "sheetRow": 26,
       "active": true,
@@ -3699,7 +3699,7 @@ export const CREW_SCHEDULE_DATA = {
     },
     {
       "id": "nicholas-labourer",
-      "name": "Nicholas",
+      "name": "Nicholas Aravanis",
       "role": "Labourer",
       "sheetRow": 28,
       "active": true,
@@ -3875,7 +3875,7 @@ export const CREW_SCHEDULE_DATA = {
     },
     {
       "id": "shakira-labourer",
-      "name": "Shakira",
+      "name": "Shakira Kuodluak",
       "role": "Labourer",
       "sheetRow": 30,
       "active": true,
@@ -4336,7 +4336,7 @@ export const CREW_SCHEDULE_DATA = {
     },
     {
       "id": "marc-olivier-labourer",
-      "name": "Marc Olivier",
+      "name": "Marc-Olivier Da Silva",
       "role": "Labourer",
       "sheetRow": 34,
       "active": true,
@@ -4878,6 +4878,36 @@ export const CREW_SCHEDULE_DATA = {
       "warnings": [
         "shaded 2026-09-16 to 2026-10-19 with no site code, shown at KUG (Location column); please confirm"
       ]
+    },
+    {
+      "id": "nery-awa-operator-truck-driver",
+      "name": "Nery Awa",
+      "role": "Operator/Truck Driver",
+      "active": true,
+      "homeSites": [
+        "POND"
+      ],
+      "projectIds": [],
+      "inDate": null,
+      "outDate": null,
+      "rotationDays": 42,
+      "events": [],
+      "stints": []
+    },
+    {
+      "id": "trevor-elatiak-operator-truck-driver",
+      "name": "Trevor Elatiak",
+      "role": "Operator/Truck Driver",
+      "active": true,
+      "homeSites": [
+        "KUG"
+      ],
+      "projectIds": [],
+      "inDate": null,
+      "outDate": null,
+      "rotationDays": 42,
+      "events": [],
+      "stints": []
     }
   ],
   "housingCrew": {
@@ -4890,7 +4920,7 @@ export const CREW_SCHEDULE_DATA = {
         "role": "Labourer",
         "name": "Bernie",
         "assignment": "Side 2",
-        "personName": "Bernie"
+        "personName": "Bernie Coutu"
       },
       {
         "slot": 2,
@@ -4911,7 +4941,7 @@ export const CREW_SCHEDULE_DATA = {
         "role": "Labourer",
         "name": "Nick",
         "assignment": "New Housing",
-        "personName": "Nicholas"
+        "personName": "Nicholas Aravanis"
       },
       {
         "slot": 5,

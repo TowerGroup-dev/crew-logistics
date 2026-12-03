@@ -209,3 +209,29 @@
     font-size: 7.5pt;
   }
 }
+
+/* Crew-Project Overlook, "every day" view (Full year view off): names stay pinned while the days scroll sideways. */
+.overlook-days .grid:not([aria-hidden]) > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 6;
+  background: var(--card);
+  /* Cover the whole row height so bars sliding underneath never peek above or below the name. */
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+.overlook-days .crew-role-band > :first-child > :first-child {
+  position: sticky;
+  left: 0.75rem;
+}
+.overlook-days [data-month-label] > span {
+  position: sticky;
+  left: calc(var(--overlook-name) + 0.25rem);
+}
+.overlook-days .grid[aria-hidden] > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 0;
+  background: var(--card);
+}

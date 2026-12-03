@@ -1,6 +1,8 @@
 /** Editable workforce demand book: project pipeline and weekly crew needs (trial page). */
 
 import { addDays, weekBounds } from "@/lib/dates";
+import { WORKED_DATA } from "@/lib/crew-worked-data";
+import { projectsFromWorked } from "@/lib/crew-worked-projects";
 
 export const WORKFORCE_PLANNING_KEY = "tower-arctic-crew-workforce-planning-v1";
 
@@ -251,6 +253,28 @@ export function crewForRange(project: PlanningProject, from: string, to: string)
   let most = 0;
   for (let iso = from; iso <= to; iso = addDays(iso, 1)) most = Math.max(most, crewForDay(project, iso));
   return most;
+}
+
+/** Jobs built from B2W hours (what was actually worked, all Contracted). */
+export function isWorkedProject(project: Pick<PlanningProject, "id">) {
+  return project.id.startsWith("b2w-");
+}
+
+/** Site colours for B2W history jobs, same hues as the Calendar (strong = project, pale = yard / general). */
+export const WORKED_SITE_COLOURS: { site: string; strong: string; pale: string; paleText: string }[] = [
+  { site: "Iqaluit", strong: "#0EA5E9", pale: "#BAE6FD", paleText: "#0C4A6E" },
+  { site: "Pond Inlet", strong: "#10B981", pale: "#A7F3D0", paleText: "#064E3B" },
+  { site: "Alert", strong: "#F59E0B", pale: "#FDE68A", paleText: "#78350F" },
+  { site: "Kugluktuk", strong: "#8B5CF6", pale: "#DDD6FE", paleText: "#4C1D95" },
+];
+
+/** Bar colour: B2W history jobs by site; planned jobs by status and work type (the Excel colours). */
+export function jobColour(project: Pick<PlanningProject, "id" | "site" | "name" | "workType" | "status">) {
+  if (isWorkedProject(project)) {
+    const hit = WORKED_SITE_COLOURS.find((row) => row.site === project.site);
+    if (hit) return { bg: hit.strong, fg: "#FFFFFF" };
+  }
+  return planningColour(project.workType, project.status);
 }
 
 export type DemandMode = "contracted" | "contracted_pending";
@@ -544,13 +568,23 @@ function seed2027(): PlanningProject[] {
 }
 
 /**
- * If `year` has no projects yet, copy the starter set once (2027 only for now).
+ * If `year` has no projects yet, copy the starter set once: 2027 from the forecast sheet,
+ * the B2W year (2026) from the jobs actually worked.
  * Never overwrites a non-empty year.
  */
 export function ensureYearSeeded(
   book: WorkforcePlanningBook,
   year: number,
 ): { book: WorkforcePlanningBook; seeded: boolean } {
+  // A year with B2W hours: the jobs that were actually worked. History, not a plan, so these
+  // are rebuilt from the latest B2W import every time (other jobs that year are left alone).
+  if (year === Number(WORKED_DATA.to.slice(0, 4))) {
+    const worked = projectsFromWorked(year);
+    const current = book.projects.filter((row) => row.year === year && isWorkedProject(row));
+    if (JSON.stringify(current) === JSON.stringify(worked)) return { book, seeded: false };
+    const others = book.projects.filter((row) => !(row.year === year && isWorkedProject(row)));
+    return { book: { projects: [...others, ...worked] }, seeded: true };
+  }
   if (projectsForYear(book, year).length > 0) return { book, seeded: false };
   if (year !== 2027) return { book, seeded: false };
   return {

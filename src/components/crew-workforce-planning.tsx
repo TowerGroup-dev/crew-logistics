@@ -14,7 +14,16 @@ import {
   crewForColumn,
   WEEKDAY_LETTERS,
   type Column,
+  WorkedJobCrew,
+  WorkedJobSummary,
+  ColumnHeadcount,
+  MULTI_JOB_MARK,
+  buildDayColumns,
+  scrollOverlookTo,
+  OverlookTooltip,
+  useFloatingHead,
 } from "@/components/crew-overlook-people";
+import { workedCrewLookup } from "@/lib/crew-worked-projects";
 import { buildSiteHistory, crewMixLabel, daysAtSite, roleRank, type PersonSiteHistory } from "@/lib/crew-planning-history";
 import { siteLabel, type CrewPerson } from "@/lib/crew-schedule";
 import { siteOnDay } from "@/lib/crew-site-days";
@@ -33,6 +42,9 @@ import {
   newPlanningProjectId,
   PLANNING_STATUSES,
   planningColour,
+  isWorkedProject,
+  jobColour,
+  WORKED_SITE_COLOURS,
   PLANNING_COLOURS,
   type PlanningPhase,
   type PlanningProject,
@@ -190,7 +202,21 @@ export function CrewWorkforcePlanningPanel({
     });
   }
   /** Count click: no names yet → open the lines to type; otherwise show / hide the names. */
+  /** Names under a job: shown by default; tap the count to hide. */
+  const workedLookup = useMemo(() => workedCrewLookup(), []);
+  /** B2W history jobs whose people are open (folded to one summary line by default, like People). */
+  const [openJobs, setOpenJobs] = useState<Set<string>>(() => new Set());
+  function namesShown(project: PlanningProject, named: number) {
+    if (isWorkedProject(project)) return openJobs.has(project.id);
+    if (openCrew.has(project.id)) return true;
+    if (named === 0) return false;
+    return !hiddenCrew.has(project.id);
+  }
   function toggleCrew(id: string, named: number) {
+    if (id.startsWith("b2w-")) {
+      flip(setOpenJobs, id);
+      return;
+    }
     if (openCrew.has(id)) {
       // Done typing: close the lines and show the names.
       flip(setOpenCrew, id, false);
@@ -298,7 +324,9 @@ export function CrewWorkforcePlanningPanel({
     filterWorkType !== "all";
 
   const groups = useMemo(() => groupProjectsBySite(projects), [projects]);
+  /** On: the whole year on one screen (weeks). Off: every day of every month, scrolled sideways. */
   const [fullYearView, setFullYearView] = useState(true);
+  const dayByDay = !fullYearView;
   /** Jobs (bars per job) or People (one row per employee). */
   const [view, setView] = useState<"jobs" | "people">("jobs");
   /** Whole year (Mon weeks Jan to Dec), widened if a phase spills past it. */
@@ -325,20 +353,30 @@ export function CrewWorkforcePlanningPanel({
       const inMonth = allWeeks.filter((week) => week <= last && addDays(week, 6) >= first);
       if (inMonth.length) return inMonth;
     }
-    if (fullYearView) return allWeeks;
-    // Lost bids are not real work, so they never keep a week on screen.
-    const shown = allWeeks.filter((week) =>
-      projects.some((row) => row.status !== "Lost" && crewForWeek(row, week) > 0),
-    );
-    return shown.length ? shown : allWeeks;
-  }, [allWeeks, fullYearView, projects, openMonth]);
+    return allWeeks;
+  }, [allWeeks, openMonth]);
   /** Week opened into its 7 days (shared by the Jobs and People views). */
   const [openWeek, setOpenWeek] = useState<string | null>(null);
   function setOpenMonth(month: string | null) {
     setOpenMonthState(month);
     setOpenWeek(null);
   }
-  const columns = useMemo(() => buildColumns(weeks, openWeek), [weeks, openWeek]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  const dayColumns = useMemo(
+    () => (dayByDay ? buildDayColumns(`${year}-01-01`, `${year}-12-31`) : null),
+    [dayByDay, year],
+  );
+  const columns = useMemo(() => dayColumns ?? buildColumns(weeks, openWeek), [dayColumns, weeks, openWeek]);
+  useFloatingHead(headRef, `${view}-${dayByDay}-${openWeek}-${openMonth}-${columns.length}`);
+  /** Month tap: zoom into its weeks, or in the every-day view jump to its 1st. */
+  function onMonth(month: string | null) {
+    if (dayByDay) {
+      if (month) scrollOverlookTo(panelRef.current, `${month}-01`);
+      return;
+    }
+    setOpenMonth(month);
+  }
   /** Column indexes that follow hidden weeks. */
   const gapStarts = useMemo(() => {
     const out = new Set<number>();
@@ -392,17 +430,18 @@ export function CrewWorkforcePlanningPanel({
   const monthSpans = useMemo(() => {
     const spans: { label: string; key: string; start: number; length: number }[] = [];
     columns.forEach((column, index) => {
-      const month = Number(column.from.slice(5, 7)) - 1;
+      const start = column.labelFrom ?? column.from;
+      const month = Number(start.slice(5, 7)) - 1;
       const last = spans[spans.length - 1];
       if (last && last.label === MONTHS[month]) last.length += 1;
-      else spans.push({ label: MONTHS[month], key: column.from.slice(0, 7), start: index, length: 1 });
+      else spans.push({ label: MONTHS[month], key: start.slice(0, 7), start: index, length: 1 });
     });
     return spans;
   }, [columns]);
   const monthStarts = useMemo(() => new Set(monthSpans.map((span) => span.start)), [monthSpans]);
 
   const gridStyle: CSSProperties = {
-    gridTemplateColumns: `var(--overlook-name) ${columns.length ? columnTracks(columns) : "minmax(0, 1fr)"}`,
+    gridTemplateColumns: `var(--overlook-name) ${columns.length ? columnTracks(columns, dayByDay) : "minmax(0, 1fr)"}`,
   };
 
   function save(project: PlanningProject) {
@@ -447,7 +486,8 @@ export function CrewWorkforcePlanningPanel({
   }
 
   return (
-    <div className="px-3 pt-4 pb-8 sm:px-5 [--overlook-name:9.5rem] sm:[--overlook-name:15rem]">
+    <div ref={panelRef} className="px-3 pt-4 pb-8 sm:px-5 [--overlook-name:9.5rem] sm:[--overlook-name:15rem]">
+      <OverlookTooltip />
       <div className="space-y-5 rounded-2xl border border-border bg-card px-3 py-4 sm:px-5 sm:py-5">
       {/* Header */}
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -481,21 +521,14 @@ export function CrewWorkforcePlanningPanel({
             type="button"
             role="switch"
             aria-checked={fullYearView}
-            onClick={() => setFullYearView((on) => !on)}
+            onClick={() => {
+              setFullYearView((on) => !on);
+              setOpenMonth(null);
+            }}
             className="inline-flex items-center gap-2 text-sm font-medium text-foreground"
           >
-            <span
-              className={cn(
-                "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                fullYearView ? "bg-stone-900" : "bg-stone-300",
-              )}
-            >
-              <span
-                className={cn(
-                  "absolute top-0.5 size-4 rounded-full bg-white transition-[left]",
-                  fullYearView ? "left-4" : "left-0.5",
-                )}
-              />
+            <span className={cn("relative h-5 w-9 shrink-0 rounded-full transition-colors", fullYearView ? "bg-stone-900" : "bg-stone-300")}>
+              <span className={cn("absolute top-0.5 size-4 rounded-full bg-white transition-[left]", fullYearView ? "left-4" : "left-0.5")} />
             </span>
             Full year view
           </button>
@@ -510,7 +543,22 @@ export function CrewWorkforcePlanningPanel({
         </div>
       </header>
 
-      {/* Legend: colour = status; shade = work type */}
+      {/* Legend: B2W year = site colours; planning years = status colours, shade = work type */}
+      {yearProjects.length > 0 && yearProjects.every(isWorkedProject) ? (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">All contracted (worked, from B2W)</span>
+          {WORKED_SITE_COLOURS.map((row) => (
+            <span key={row.site} className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-sm" style={{ backgroundColor: row.strong }} />
+              <span className="font-medium text-foreground">{row.site}</span>
+            </span>
+          ))}
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-1 w-4 rounded-sm" style={{ backgroundColor: MULTI_JOB_MARK }} />
+            more than one job that day
+          </span>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
         {PLANNING_STATUSES.map((status) => (
           <span key={status} className="inline-flex items-center gap-1.5">
@@ -527,14 +575,17 @@ export function CrewWorkforcePlanningPanel({
         ))}
         <span className="text-[0.7rem]">darker = piling, lighter = civil / install</span>
       </div>
+      )}
 
+      {dayByDay ? <OverlookTopScroll rootRef={panelRef} year={year} watch={`${view}-${columns.length}-${yearProjects.length}`} /> : null}
       {view === "people" ? (
         <CrewOverlookPeople
           weeks={weeks}
           openWeek={openWeek}
           onOpenWeek={setOpenWeek}
           openMonth={openMonth}
-          onOpenMonth={setOpenMonth}
+          onOpenMonth={onMonth}
+          dayColumns={dayColumns}
           projects={yearProjects}
           people={people}
           history={history}
@@ -618,6 +669,29 @@ export function CrewWorkforcePlanningPanel({
               ))}
             </select>
           </label>
+          <div className="flex items-end gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenJobs(new Set(yearProjects.filter(isWorkedProject).map((row) => row.id)));
+                setHiddenCrew(new Set());
+              }}
+              className="h-9 rounded-lg border border-border px-2.5 text-sm font-medium text-foreground hover:bg-muted"
+            >
+              Expand all
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpenJobs(new Set());
+                setOpenCrew(new Set());
+                setHiddenCrew(new Set(yearProjects.map((row) => row.id)));
+              }}
+              className="h-9 rounded-lg border border-border px-2.5 text-sm font-medium text-foreground hover:bg-muted"
+            >
+              Collapse all
+            </button>
+          </div>
           {filtersActive ? (
             <button
               type="button"
@@ -645,7 +719,8 @@ export function CrewWorkforcePlanningPanel({
           No projects match these filters.
         </p>
       ) : (
-        <div className="relative w-full min-w-0 border-t border-border pt-4">
+        <div className={cn("w-full min-w-0 overflow-x-auto", dayByDay && "overlook-days")} data-overlook-scroll>
+        <div className={cn("relative min-w-0 border-t border-border pt-4", dayByDay ? "w-max" : "w-full")}>
             {/* Month gridlines behind everything */}
             <div className="pointer-events-none absolute inset-0 top-4 grid" style={gridStyle} aria-hidden>
               <div />
@@ -664,10 +739,13 @@ export function CrewWorkforcePlanningPanel({
               ))}
             </div>
 
+            <div ref={headRef} className="relative z-10 bg-card">
             {/* Month row */}
             <div className="relative grid" style={gridStyle}>
               <div className="pb-0.5 text-[0.65rem] font-medium text-muted-foreground">
-                {openMonth ? (
+                {dayByDay ? (
+                  null
+                ) : openMonth ? (
                   <button type="button" onClick={() => setOpenMonth(null)} className="font-semibold text-foreground hover:underline">
                     Back to year
                   </button>
@@ -680,14 +758,16 @@ export function CrewWorkforcePlanningPanel({
                   key={`${span.label}-${span.start}`}
                   span={span}
                   openMonth={openMonth}
-                  onOpenMonth={setOpenMonth}
+                  onOpenMonth={onMonth}
                 />
               ))}
             </div>
             {/* Week row */}
             <div className="relative grid border-b border-border" style={gridStyle}>
               <div className="pb-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-                {openWeek ? (
+                {dayByDay ? (
+                  null
+                ) : openWeek ? (
                   <span className="flex flex-wrap gap-x-2 normal-case tracking-normal">
                     <button type="button" onClick={() => setOpenWeek(null)} className="font-semibold hover:underline">
                       Close week
@@ -706,7 +786,10 @@ export function CrewWorkforcePlanningPanel({
                 <button
                   type="button"
                   key={column.key}
-                  onClick={() => setOpenWeek(column.day ? null : column.from)}
+                  data-day-head={dayByDay ? column.from : undefined}
+                  onClick={() => {
+                    if (!dayByDay) setOpenWeek(column.day ? null : column.from);
+                  }}
                   className={cn(
                     "relative pb-2 pl-1 text-left text-[0.65rem] tabular-nums hover:bg-muted hover:text-foreground",
                     column.day ? "font-semibold text-foreground" : "text-muted-foreground",
@@ -718,9 +801,12 @@ export function CrewWorkforcePlanningPanel({
                   }
                 >
                   <ColumnHeadLabel column={column} zoomed={Boolean(openMonth)} />
+                  {yearProjects.some(isWorkedProject) ? <ColumnHeadcount column={column} /> : null}
                   <span className="absolute bottom-0 left-0 h-2 w-px bg-stone-500" aria-hidden />
                 </button>
               ))}
+            </div>
+
             </div>
 
             {/* Projects by site */}
@@ -736,22 +822,34 @@ export function CrewWorkforcePlanningPanel({
                   const muted = project.status === "Lost";
                   const peakCrew = projectPeakCrew(project);
                   const named = project.crew?.length ?? 0;
-                  const hasClash = (project.crew ?? []).some(
-                    (member) => clashesOnJob(yearProjects, member.personId, project, weeks),
-                  );
+                  const isHistory = isWorkedProject(project);
+                  const hasClash =
+                    !isHistory &&
+                    (project.crew ?? []).some((member) => clashesOnJob(yearProjects, member.personId, project, weeks));
                   return (
                     <Fragment key={project.id}>
                     <div className="group/row grid h-9 items-center" style={gridStyle}>
                       <div className="flex h-full min-w-0 items-center gap-2 pr-3">
                       <button
                         type="button"
-                        onClick={() => openEditor(project)}
+                        onClick={() => (isHistory ? toggleCrew(project.id, named) : openEditor(project))}
+                        aria-expanded={isHistory ? namesShown(project, named) : undefined}
                         className="flex h-full min-w-0 flex-1 items-center gap-2 bg-card text-left"
-                        title={`${project.name} · ${project.status}${project.workType ? ` · ${project.workType}` : ""}${project.location ? ` · ${project.location}` : ""}`}
+                        title={isHistory ? `${project.name}: click to show or hide who worked it` : `${project.name} · ${project.status}${project.workType ? ` · ${project.workType}` : ""}${project.location ? ` · ${project.location}` : ""}`}
                       >
+                        {isHistory ? (
+                          <span
+                            className={cn(
+                              "shrink-0 text-xs text-muted-foreground transition-transform",
+                              namesShown(project, named) && "rotate-90",
+                            )}
+                          >
+                            ▸
+                          </span>
+                        ) : null}
                         <span
                           className="size-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: planningColour(project.workType, project.status).bg }}
+                          style={{ backgroundColor: jobColour(project).bg }}
                         />
                         <span
                           className={cn(
@@ -769,23 +867,35 @@ export function CrewWorkforcePlanningPanel({
                           <button
                             type="button"
                             onClick={() => toggleCrew(project.id, named)}
-                            aria-expanded={openCrew.has(project.id) || (named > 0 && !hiddenCrew.has(project.id))}
+                            aria-expanded={namesShown(project, named)}
                             className={cn(
                               "shrink-0 rounded px-1 text-xs tabular-nums underline decoration-dotted underline-offset-4 hover:bg-muted",
-                              hasClash
+                              isHistory
+                                ? "text-muted-foreground"
+                                : hasClash
                                 ? "font-semibold text-rose-700"
                                 : named >= peakCrew
                                   ? "font-semibold text-emerald-800"
                                   : "text-muted-foreground",
-                              (openCrew.has(project.id) || (named > 0 && !hiddenCrew.has(project.id))) && "bg-muted",
+                              namesShown(project, named) && "bg-muted",
                             )}
-                            title={`${named} of ${peakCrew} people named${named ? `: ${crewMixLabel((project.crew ?? []).map((m) => m.role))}` : ""}${hasClash ? ". Someone here is also on another job the same week" : ""}. ${named ? " Click to show or hide names; click a name to change them." : " Click to type names."}`}
+                            title={isHistory ? `${named} people worked on it (most at once: ${peakCrew}). Click to show or hide names.` : `${named} of ${peakCrew} people named${named ? `: ${crewMixLabel((project.crew ?? []).map((m) => m.role))}` : ""}${hasClash ? ". Someone here is also on another job the same week" : ""}. ${named ? " Click to show or hide names; click a name to change them." : " Click to type names."}`}
                           >
-                            {named}/{peakCrew}
+                            {isHistory ? `${named} ${named === 1 ? "person" : "people"}` : `${named}/${peakCrew}`}
                           </button>
                         ) : null}
                       </div>
-                      {runs.map((run) => (
+                      {/* B2W history jobs: no job bar, the people's bars below say it all. */}
+                      {isHistory && !namesShown(project, named) ? (
+                        <WorkedJobSummary
+                          jobName={project.name}
+                          crew={project.crew ?? []}
+                          lookup={workedLookup}
+                          columns={columns}
+                          colour={jobColour(project)}
+                        />
+                      ) : null}
+                      {(isHistory ? [] : runs).map((run) => (
                           <button
                             type="button"
                             key={run.start}
@@ -804,21 +914,31 @@ export function CrewWorkforcePlanningPanel({
                                 style={{
                                   flexGrow: segment.weeks,
                                   flexBasis: 0,
-                                  backgroundColor: planningColour(project.workType, project.status).bg,
-                                  color: planningColour(project.workType, project.status).fg,
+                                  backgroundColor: jobColour(project).bg,
+                                  color: jobColour(project).fg,
                                 }}
                               >
-                                {segment.crew}
+                                {isHistory ? "" : segment.crew}
                               </span>
                             ))}
                           </button>
                         ))}
                     </div>
-                    {openCrew.has(project.id) || (named > 0 && !hiddenCrew.has(project.id)) ? (
+                    {isHistory && namesShown(project, named) ? (
+                      <WorkedJobCrew
+                        jobName={project.name}
+                        crew={project.crew ?? []}
+                        lookup={workedLookup}
+                        columns={columns}
+                        gridStyle={gridStyle}
+                        colour={jobColour(project)}
+                      />
+                    ) : null}
+                    {!isHistory && namesShown(project, named) ? (
                       <div className="grid pb-1.5" style={gridStyle}>
                         <ul className="space-y-0.5 pr-3 pl-4">
                           {sortCrew(project.crew ?? [], history, project.site).map((member) => {
-                            const clash = clashesOnJob(yearProjects, member.personId, project, weeks);
+                            const clash = !isHistory && clashesOnJob(yearProjects, member.personId, project, weeks);
                             return (
                               <li key={member.personId} className="flex items-center gap-1">
                                 <button
@@ -868,8 +988,8 @@ export function CrewWorkforcePlanningPanel({
               </div>
             ))}
 
-            {/* People needed per week */}
-            {peak ? (
+            {/* People needed per week (planning years only: B2W years show real daily counts in the header) */}
+            {peak && !yearProjects.some(isWorkedProject) ? (
               <div className="relative mt-6 border-t border-border pt-3">
                 <div className="grid" style={gridStyle}>
                   <div className="flex flex-col justify-end bg-card pr-3 pb-1">
@@ -997,6 +1117,7 @@ export function CrewWorkforcePlanningPanel({
                 ) : null}
               </div>
             ) : null}
+        </div>
         </div>
       )}
       </div>
@@ -1183,7 +1304,7 @@ function WeekSheet({
                     >
                       <span
                         className="size-2.5 shrink-0 rounded-sm"
-                        style={{ backgroundColor: planningColour(project.workType, project.status).bg }}
+                        style={{ backgroundColor: jobColour(project).bg }}
                       />
                       <span className="min-w-0 flex-1 truncate font-medium">{project.name}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">
@@ -1789,6 +1910,65 @@ function ProjectSheet({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Every-day view bar (Full year view off), pinned at the top while scrolling down: previous / next month. */
+function OverlookTopScroll({ rootRef, watch, year }: { rootRef: React.RefObject<HTMLDivElement | null>; watch: string; year: number }) {
+  const [state, setState] = useState({ left: 0, max: 0, month: 0 });
+  const scrollerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const scroller = rootRef.current?.querySelector<HTMLElement>("[data-overlook-scroll]") ?? null;
+    scrollerRef.current = scroller;
+    if (!scroller) return;
+    const read = () => {
+      const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+      // Month at the left edge: the first day header still in view.
+      const heads = [...scroller.querySelectorAll<HTMLElement>("[data-day-head]")];
+      const name = (heads[0]?.parentElement?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
+      const first = heads.find((head) => head.offsetLeft + head.offsetWidth > scroller.scrollLeft + name + 4);
+      const month = first ? Number(first.dataset.dayHead!.slice(5, 7)) - 1 : 0;
+      setState({ left: scroller.scrollLeft, max, month });
+    };
+    read();
+    scroller.addEventListener("scroll", read, { passive: true });
+    const observer = new ResizeObserver(read);
+    observer.observe(scroller);
+    return () => {
+      scroller.removeEventListener("scroll", read);
+      observer.disconnect();
+    };
+  }, [rootRef, watch]);
+  const go = (month: number) => {
+    if (month < 0 || month > 11) return;
+    scrollOverlookTo(rootRef.current, `${year}-${String(month + 1).padStart(2, "0")}-01`);
+  };
+  return (
+    <div
+      className="flex w-fit items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 shadow-sm"
+      style={{ position: "sticky", top: "var(--crew-nav-h, 0px)", zIndex: 20 }}
+      data-overlook-bar
+    >
+      <button
+        type="button"
+        onClick={() => go(state.month - 1)}
+        disabled={state.month === 0}
+        className="h-8 shrink-0 rounded-md border border-border px-2.5 text-sm font-medium hover:bg-muted disabled:opacity-40"
+      >
+        ‹ {MONTHS[Math.max(0, state.month - 1)]}
+      </button>
+      <span className="w-20 shrink-0 text-center text-sm font-semibold">
+        {MONTHS[state.month]} {year}
+      </span>
+      <button
+        type="button"
+        onClick={() => go(state.month + 1)}
+        disabled={state.month === 11}
+        className="h-8 shrink-0 rounded-md border border-border px-2.5 text-sm font-medium hover:bg-muted disabled:opacity-40"
+      >
+        {MONTHS[Math.min(11, state.month + 1)]} ›
+      </button>
     </div>
   );
 }

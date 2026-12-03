@@ -229,6 +229,9 @@ export function isCrewCategory(value: unknown): value is CrewCategory {
 /** Explicit local hires (name match, case-insensitive). */
 const LOCAL_CREW_NAMES = new Set([
   "shakira",
+  "shakira kuodluak",
+  "nery awa",
+  "trevor elatiak",
   "sam m",
   "sam manniapik",
 ]);
