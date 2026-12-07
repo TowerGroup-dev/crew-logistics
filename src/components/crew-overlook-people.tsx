@@ -340,7 +340,7 @@ export function CrewOverlookPeople({
         <span>
           {showWorked
             ? ""
-            : "Top bar = planned job (draft). Grey line = the Calendar. Click a box to place or move someone. Tap a month for its weeks, then a week for its days."}
+            : "Top bar = planned job (draft). Grey line = the Calendar. Click a box to place or move someone."}
         </span>
       </div>
 
@@ -371,9 +371,7 @@ export function CrewOverlookPeople({
                 <button type="button" onClick={() => onOpenMonth(null)} className="font-semibold text-foreground hover:underline">
                   Back to year
                 </button>
-              ) : (
-                "Tap a month for its weeks"
-              )}
+              ) : null}
             </div>
             {monthSpans.map((span) => (
               <MonthLabel key={`${span.label}-${span.start}`} span={span} openMonth={openMonth} onOpenMonth={onOpenMonth} />
@@ -393,11 +391,7 @@ export function CrewOverlookPeople({
                       : openWeek,
                   )}
                 </button>
-              ) : (
-                <>
-                  <span className="normal-case tracking-normal">Tap a week for its days</span>
-                </>
-              )}
+              ) : null}
             </div>
             {columns.map((column) => {
               const week = column.day ? null : column.from;

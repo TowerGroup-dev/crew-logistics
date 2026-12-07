@@ -14,10 +14,9 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { CREW_AVAILABLE_YEARS, CREW_SCHEDULE } from "@/lib/crew-schedule";
-import { loadScheduleYears } from "@/lib/crew-years";
+import { loadOpenYear, loadScheduleYears, saveOpenYear } from "@/lib/crew-years";
 import { cn } from "@/lib/cn";
 import { CrewSyncStatus } from "@/components/crew-sync-status";
-import { TowerAppsMenu } from "@/components/tower-apps-menu";
 
 /** First-paint year list only (no localStorage) so server HTML matches the client. */
 function defaultScheduleYears() {
@@ -106,6 +105,7 @@ export function CrewNav({
   const router = useRouter();
   const search = useSearchParams();
   const yearParam = Number(search.get("year") || "");
+  const [year, setYear] = useState(() => loadOpenYear());
   const monthParam = search.get("month");
   const [storedYears, setYears] = useState<number[]>(defaultScheduleYears);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -128,8 +128,6 @@ export function CrewNav({
     observer.observe(nav);
     return () => observer.disconnect();
   }, []);
-  const year =
-    yearParam && Number.isInteger(yearParam) ? yearParam : CREW_SCHEDULE.year || new Date().getFullYear();
   const activeView = view || (
     pathname.startsWith("/month") || pathname.startsWith("/travel")
       ? "month"
@@ -162,6 +160,8 @@ export function CrewNav({
   }
 
   function goToYear(next: number) {
+    saveOpenYear(next);
+    setYear(next);
     // Keep the nav snappy; Month remounts the day strip in a transition.
     startTransition(() => {
       router.push(hrefFor(basePath(pathname), next), { scroll: false });
@@ -179,7 +179,12 @@ export function CrewNav({
 
   useEffect(() => {
     setClientReady(true);
-  }, []);
+    const chosen = loadOpenYear();
+    setYear(chosen);
+    if (yearParam !== chosen) {
+      router.replace(hrefFor(basePath(pathname), chosen), { scroll: false });
+    }
+  }, [pathname, yearParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setYears(loadScheduleYears());
@@ -290,7 +295,6 @@ export function CrewNav({
         ) : null}
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-          <TowerAppsMenu current="crew" />
           <span className="hidden sm:contents">
             {clientReady ? <CrewSyncStatus /> : (
               <span className="inline-flex h-8 min-w-[5.5rem] items-center rounded-lg border border-input bg-card px-2.5 text-xs text-muted-foreground">

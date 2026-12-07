@@ -12,6 +12,7 @@
  */
 
 const FLAG = "crew-test-mode";
+const ADMITTED = "crew-test-admitted";
 const OVERLAY = "crew-test:";
 const GONE = "crew-test-gone:";
 const LOADED = "crew-test-loaded";
@@ -50,20 +51,35 @@ export function enterTestModeFromUrl() {
   try {
     href = decodeURIComponent(href);
   } catch {}
-  const on = /[?&](test|practice)=(1|true|yes)\b/i.test(href);
+  const sandbox = /[?&]sandbox=(1|true|yes)\b/i.test(href);
+  const on = sandbox || /[?&](test|practice)=(1|true|yes)\b/i.test(href);
   if (!on) return;
   sessionStorage.setItem(FLAG, "1");
+  if (sandbox) sessionStorage.setItem("crew-sandbox", "1");
+  window.dispatchEvent(new Event(TEST_MODE_EVENT));
   url.searchParams.delete("test");
   url.searchParams.delete("practice");
-  // Practice on the planning year (2027 while the sheet year is still 2026).
-  if (!url.searchParams.get("year")) {
-    url.searchParams.set("year", String(new Date().getFullYear() + 1));
-  }
+  url.searchParams.delete("sandbox");
   window.history.replaceState(window.history.state, "", url.pathname + (url.search ? url.search : "") + url.hash);
 }
 
 export function isTestMode() {
   return hasWindow() && sessionStorage.getItem(FLAG) === "1";
+}
+
+export function isTestAdmitted() {
+  return hasWindow() && sessionStorage.getItem(ADMITTED) === "1";
+}
+
+/** Name, confirm, then start. The test does not begin until this runs. */
+export function admitTest(name: string) {
+  if (!hasWindow()) return;
+  sessionStorage.setItem(ADMITTED, "1");
+  sessionStorage.setItem("crew-test-name", name.trim());
+  try {
+    localStorage.setItem("crew-sandbox-tester", name.trim());
+  } catch {}
+  window.dispatchEvent(new Event(TEST_MODE_EVENT));
 }
 
 function wipeOverlay() {
@@ -96,6 +112,7 @@ export function leaveTestMode() {
   if (!hasWindow()) return;
   wipeOverlay();
   sessionStorage.removeItem(FLAG);
+  sessionStorage.removeItem(ADMITTED);
   window.location.href = "/";
 }
 

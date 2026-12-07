@@ -7,7 +7,7 @@ import {
   isAssumedBookedDone,
   tentativeConfirmItems,
 } from "@/lib/crew-overview-model";
-import { emptyTravel, type CrewRotation, type RotationBook } from "@/lib/crew-rotations";
+import { emptyTravel, mergeRotationBook, type CrewRotation, type RotationBook } from "@/lib/crew-rotations";
 import type { CrewPerson, CrewSnapshot } from "@/lib/crew-schedule";
 
 function person(partial: Partial<CrewPerson> & Pick<CrewPerson, "id" | "name">): CrewPerson {
@@ -422,5 +422,60 @@ describe("tentative confirm", () => {
     );
     expect(items).toHaveLength(1);
     expect(items[0]!.id).toBe("p3:tentative:2026-12-10");
+  });
+});
+
+describe("overview follows the calendar", () => {
+  it("does not keep a deleted stay that only lives on the travel desk", () => {
+    const pat = person({ id: "p1", name: "Pat Planner", stints: [], events: [{ date: "2026-11-01", mark: "IQA" }] });
+    const book = mergeRotationBook([pat], {
+      version: 1,
+      rotations: [
+        rotation({
+          id: "gone",
+          personId: "p1",
+          plannedIn: "2026-11-20",
+          plannedOut: "2026-12-04",
+          site: "IQA",
+        }),
+      ],
+    });
+    expect(book.rotations).toHaveLength(0);
+    const story = buildWeekStory({
+      rows: [snap(pat, { site: "IQA", duty: "on_site", mark: "IQA" })],
+      book,
+      asOf: "2026-11-23",
+    });
+    expect(story.lines.some((line) => line.personId === "p1" && (line.kind === "arriving" || line.kind === "leaving"))).toBe(false);
+  });
+
+  it("reads a site move and a travel day from the calendar stay", () => {
+    const pat = person({
+      id: "p1",
+      name: "Pat Planner",
+      stints: [
+        {
+          from: "2026-11-20",
+          out: "2026-12-10",
+          site: "IQA",
+          sites: ["IQA", "POND"],
+          arrival: "app",
+          departure: "app",
+          tentative: false,
+          segments: [
+            { from: "2026-11-20", out: "2026-11-24", kind: "site", site: "IQA" },
+            { from: "2026-11-24", out: "2026-11-25", kind: "travel", label: "YK", route: "IQA → YK → POND" },
+            { from: "2026-11-25", out: "2026-12-10", kind: "site", site: "POND" },
+          ],
+        },
+      ],
+    });
+    const story = buildWeekStory({
+      rows: [snap(pat)],
+      book: { version: 1, rotations: [] },
+      asOf: "2026-11-23",
+    });
+    expect(story.lines.some((line) => line.kind === "travelling" && /IQA → YK → POND/.test(line.text))).toBe(true);
+    expect(story.lines.some((line) => line.kind === "move" && /IQA to POND/.test(line.text))).toBe(true);
   });
 });

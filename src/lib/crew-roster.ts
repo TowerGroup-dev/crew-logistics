@@ -1483,19 +1483,22 @@ export function mergePeople(imported: ImportedPerson[], roster: CrewRosterBook):
     .filter((person) => !removed[person.id])
     .map((person) => {
     const extra = plansAsStints(roster.rotationPlans?.[person.id]);
+    const importedStints = person.stints ?? [];
     const stints = applyStintOutOverrides(
       person.id,
-      [...(person.stints ?? []), ...extra],
+      [...importedStints, ...extra],
       roster.stintOutOverrides,
       roster.stintInOverrides,
       roster.stintTentativeOverrides,
     );
+    // Every sheet stay was removed on the Calendar. Do not bring it back from old day marks.
+    const events = importedStints.length > 0 && stints.length === 0 ? [] : person.events;
     return {
       ...person,
       roles: person.roles?.length ? [...person.roles] : [person.role],
       projectIds: projectsForPerson(person.id, person.projectIds, roster),
       homeSites: [...person.homeSites],
-      events: person.events.map((event) => ({ ...event })),
+      events: events.map((event) => ({ ...event })),
       stints,
       active: employmentStatusFor(roster, person.id) === "active",
     };

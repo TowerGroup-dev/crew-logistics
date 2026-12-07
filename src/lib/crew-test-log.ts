@@ -18,7 +18,7 @@ export type TestLogEvent =
   | { t: "feedback"; path: string; kind: FeedbackKind; text: string; area?: string; device?: string; speedMs?: number | null }
   | { t: "ping" }
 
-export type FeedbackKind = "works" | "problem" | "suggestion" | "overall";
+export type FeedbackKind = "works" | "problem" | "suggestion" | "overall" | "note";
 
 export type TestLogLine = TestLogEvent & { at: string; session: string; tester: string };
 

@@ -190,7 +190,7 @@ export function buildCrewBriefing(input: {
   const summary = summarySentence(leavingThisWeek, leavingNextWeek, flightsToBook, stayItems.length);
 
   const text = [
-    "TOWER ARCTIC LTD.",
+    "Tower Arctic LTD.",
     "Crew Schedule · Weekly Briefing",
     dateLine,
     "",
@@ -214,7 +214,7 @@ export function buildCrewBriefing(input: {
     "",
     `Open Crew Schedule: ${appUrl}`,
     "",
-    "Tower Arctic Ltd. · Crew Schedule",
+    "Tower Arctic LTD. · Crew Schedule",
     "This message is sent every Monday at 8:30 am.",
   ].join("\n");
 
@@ -375,20 +375,20 @@ function summarySentence(leavingThisWeek: number, leavingNextWeek: number, fligh
 }
 
 function emailFrame(input: { kicker: string; date: string; body: string; footer: string }) {
-  // Same look as the app's header: small blue "TOWER ARCTIC LTD.", "Crew Schedule" in the serif.
+  // Same look as the app's header: "Tower Arctic LTD.", "Crew Schedule" in the serif.
   // Mail apps that block web fonts fall back to Georgia / Segoe UI.
   return `<!doctype html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background:#f4f6f9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;border-collapse:collapse">
   <tr><td align="center" style="padding:24px 12px">
     <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border-collapse:collapse;background:#ffffff;border:1px solid ${LINE};font-family:'Source Sans 3','Segoe UI',Arial,Helvetica,sans-serif;color:${INK}">
       <tr><td style="padding:24px 28px 18px;border-bottom:1px solid ${LINE}">
-        <p style="margin:0;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:${ACCENT};font-weight:600">Tower Arctic Ltd.</p>
+        <p style="margin:0;font-size:12px;letter-spacing:.14em;color:${ACCENT};font-weight:600">Tower Arctic LTD.</p>
         <p style="margin:2px 0 0;font-family:'Fraunces',Georgia,'Times New Roman',serif;font-size:34px;line-height:1.15;font-weight:400;color:${INK}">Crew Schedule</p>
         <p style="margin:8px 0 0;font-size:14px;color:${MUTED}"><strong style="color:${INK};font-weight:600">${escapeHtml(input.kicker)}</strong> &middot; ${escapeHtml(input.date)}</p>
       </td></tr>
       <tr><td style="padding:26px 28px 8px">${input.body}</td></tr>
       <tr><td style="padding:18px 28px 24px;border-top:1px solid ${LINE};font-size:11px;line-height:1.6;color:${MUTED}">
-        <strong style="color:${INK}">Tower Arctic Ltd.</strong> &middot; Crew Schedule<br>${escapeHtml(input.footer)}
+        <strong style="color:${INK}">Tower Arctic LTD.</strong> &middot; Crew Schedule<br>${escapeHtml(input.footer)}
       </td></tr>
     </table>
   </td></tr>

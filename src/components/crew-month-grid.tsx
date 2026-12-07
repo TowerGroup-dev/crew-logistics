@@ -1324,41 +1324,43 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     };
   }, []);
   const mainScrollRef = useRef<HTMLDivElement>(null);
-  /** One page scroll: both header strips slide down to stay under the sticky top bar. */
+  /** Short calendar: names and days scroll together; the sideways bar stays on this pane. */
   const pageBlockRef = useRef<HTMLDivElement>(null);
-  const leftHeadRef = useRef<HTMLDivElement>(null);
-  const dayHeadRef = useRef<HTMLDivElement>(null);
+  const dayHeadScrollRef = useRef<HTMLDivElement>(null);
+  const scrollLock = useRef<"main" | "left" | null>(null);
   useEffect(() => {
-    let raf: number | null = null;
-    const place = () => {
-      raf = null;
-      const block = pageBlockRef.current;
-      const heads = [leftHeadRef.current, dayHeadRef.current];
-      if (!block || !heads[0] || !heads[1]) return;
-      const navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--crew-nav-h")) || 0;
-      const rect = block.getBoundingClientRect();
-      const headH = heads[1].offsetHeight;
-      const shift = Math.round(Math.max(0, Math.min(navH - rect.top, rect.height - headH)));
-      for (const head of heads) head!.style.transform = shift ? `translateY(${shift}px)` : "";
+    const block = pageBlockRef.current;
+    if (!block) return;
+    const fit = () => {
+      if (block.getClientRects().length === 0) return;
+      const top = block.getBoundingClientRect().top;
+      const phone = window.innerWidth < 640;
+      const bottom = phone ? 96 : 16;
+      const next = Math.max(280, Math.round(window.innerHeight - top - bottom));
+      if (Math.abs(block.clientHeight - next) > 1) block.style.height = `${next}px`;
     };
-    const onScroll = () => {
-      if (raf == null) raf = requestAnimationFrame(place);
-    };
-    place();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    fit();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
+    if (block.parentElement) observer?.observe(block.parentElement);
+    window.addEventListener("resize", fit);
+    const raf = requestAnimationFrame(fit);
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      if (raf != null) cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+      window.removeEventListener("resize", fit);
+      block.style.height = "";
     };
-  }, []);
+  }, [active]);
   /** Height of the day pane's horizontal scrollbar (the names column gets the same space at the bottom). */
   const [hScrollbarPx, setHScrollbarPx] = useState(0);
+  const [vScrollbarPx, setVScrollbarPx] = useState(0);
   useEffect(() => {
     const main = mainScrollRef.current;
     if (!main || typeof ResizeObserver === "undefined") return;
-    const measure = () => setHScrollbarPx(Math.max(0, main.offsetHeight - main.clientHeight));
+    const measure = () => {
+      setHScrollbarPx(Math.max(0, main.offsetHeight - main.clientHeight));
+      setVScrollbarPx(Math.max(0, main.offsetWidth - main.clientWidth));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(main);
@@ -1545,11 +1547,17 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   // Virtualized rows can reset scrollLeft on re-layout, pin it back.
   const pinnedScrollLeft = useRef(0);
 
+  function syncDayHead(left: number) {
+    const head = dayHeadScrollRef.current;
+    if (head && Math.abs(head.scrollLeft - left) > 1) head.scrollLeft = left;
+  }
+
   function setDaysScrollLeft(left: number) {
     const main = mainScrollRef.current;
     const next = Math.max(0, left);
     pinnedScrollLeft.current = next;
     if (main) main.scrollLeft = next;
+    syncDayHead(next);
     refreshDayWindow(true);
   }
 
@@ -1559,6 +1567,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     if (Math.abs(main.scrollLeft - pinnedScrollLeft.current) > 1) {
       main.scrollLeft = pinnedScrollLeft.current;
     }
+    syncDayHead(main.scrollLeft);
   }, [dayWindow.start, dayWindow.end]);
 
   /** Latest handlers for the memoised rows; the object passed down never changes. */
@@ -2998,19 +3007,29 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
         ) : null}
       </div>
 
-      {/* Type/Name fixed left; date header + boxes share one pane, scrollbar at the bottom. */}
-      {/* One page scroll: no inner vertical scroll. The header row sticks under the top bar;
-          the day header follows the day pane sideways. */}
-      <div ref={pageBlockRef}>
-        <div className="flex">
+      {/* Short pane: headers stay put, crew scrolls up and down, days scroll left and right on this pane. */}
+      <div ref={pageBlockRef} className="crew-calendar-pane flex min-h-[18rem] min-w-0">
+        <div className="flex min-h-0 w-full">
           <div
-            className="flex shrink-0 flex-col overflow-hidden border-r border-border"
+            className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-border"
             style={{ width: `${listColRem}rem` }}
           >
-            <div ref={leftHeadRef} className="relative z-30 border-b border-border bg-card will-change-transform">
+            <div className="relative z-30 shrink-0 border-b border-border bg-card">
               {listHeader}
             </div>
-            <div ref={leftScrollRef} className="overflow-x-hidden">
+            <div
+              ref={leftScrollRef}
+              className="crew-names-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+              onScroll={() => {
+                const left = leftScrollRef.current;
+                const main = mainScrollRef.current;
+                if (!left || !main || scrollLock.current === "main") return;
+                if (Math.abs(main.scrollTop - left.scrollTop) <= 1) return;
+                scrollLock.current = "left";
+                main.scrollTop = left.scrollTop;
+                scrollLock.current = null;
+              }}
+            >
             {groups.length === 0 ? (
               <p className="px-3 py-8 text-sm text-muted-foreground">No crew.</p>
             ) : (
@@ -3375,21 +3394,31 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
             </div>
           </div>
 
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div
+            ref={dayHeadScrollRef}
+            className="crew-days-h-scroll relative z-30 shrink-0 overflow-hidden border-b border-border bg-card"
+            style={{ paddingRight: vScrollbarPx }}
+          >
+            {daysHeader}
+          </div>
           <div
             ref={mainScrollRef}
-            className="crew-days-h-scroll min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+            className="crew-days-h-scroll min-h-0 min-w-0 flex-1 overflow-auto"
             onScroll={() => {
               const main = mainScrollRef.current;
               if (!main) return;
               pinnedScrollLeft.current = main.scrollLeft;
+              syncDayHead(main.scrollLeft);
+              const left = leftScrollRef.current;
+              if (left && scrollLock.current !== "left" && Math.abs(left.scrollTop - main.scrollTop) > 1) {
+                scrollLock.current = "main";
+                left.scrollTop = main.scrollTop;
+                scrollLock.current = null;
+              }
               refreshDayWindow();
             }}
           >
-          {/* Day header lives in the day pane (so it always lines up with the boxes) and is
-              slid down with the page so it stays under the top bar. */}
-          <div ref={dayHeadRef} className="relative z-30 border-b border-border bg-card will-change-transform">
-            {daysHeader}
-          </div>
           <div className="relative">
           {/* Month rule: one straight blue line from the header to the bottom, over rows and role bars.
               Laid out on the same grid columns as the day boxes so it lines up at any zoom. */}
@@ -3505,6 +3534,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
                 : null}
             </div>
           ) : null}
+          </div>
           </div>
           </div>
         </div>

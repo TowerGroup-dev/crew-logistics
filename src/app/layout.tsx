@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     default: "Crew Schedule",
     template: "%s · Crew Schedule",
   },
-  description: "Tower Arctic Ltd. crew rotations, travel, and site assignments.",
+  description: "Tower Arctic LTD. crew rotations, travel, and site assignments.",
 };
 
 // Phones: fit the screen, no pinch-zoom on tap, room for the notch and home bar.

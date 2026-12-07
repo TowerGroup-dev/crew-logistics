@@ -1027,6 +1027,14 @@ export function stintFor(person: CrewPerson, iso: string) {
   return next ? { stint: next, upcoming: true } : null;
 }
 
+/** What the Calendar paints on this day of a stay: travel label, or the camp. */
+function markFromStint(stint: CrewStint, iso: string): string | null {
+  const segment = stint.segments?.find((piece) => piece.from <= iso && iso < piece.out);
+  if (segment?.kind === "travel") return segment.label || segment.route || "TRV";
+  if (segment?.kind === "site") return segment.site || stint.site || null;
+  return stint.site || null;
+}
+
 /** Current or next on-site stretch: In = arrive at site, Out = leave site. */
 export function currentStretch(person: CrewPerson, iso: string) {
   if (person.stints && person.stints.length > 0) {
@@ -1035,7 +1043,7 @@ export function currentStretch(person: CrewPerson, iso: string) {
       return {
         plannedIn: null as string | null,
         plannedOut: null as string | null,
-        mark: statusOnDate(person, iso),
+        mark: null as string | null,
         upcoming: false,
         outSource: null as "typed" | "shading" | "rotation" | null,
         tentative: false,
@@ -1044,7 +1052,7 @@ export function currentStretch(person: CrewPerson, iso: string) {
     return {
       plannedIn: found.stint.from,
       plannedOut: stintOut(person, found.stint),
-      mark: found.upcoming ? found.stint.site : statusOnDate(person, iso),
+      mark: found.upcoming ? found.stint.site : markFromStint(found.stint, iso),
       upcoming: found.upcoming,
       outSource: stintOutSource(found.stint) as "typed" | "shading" | "rotation" | null,
       tentative: found.stint.tentative,

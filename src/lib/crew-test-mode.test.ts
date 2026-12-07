@@ -104,9 +104,17 @@ describe("crew-test-mode", () => {
     mod.enterTestModeFromUrl();
     expect(mod.isTestMode()).toBe(true);
     expect(sessionStorage.getItem("crew-test-mode")).toBe("1");
-    // Defaults practice onto the planning year so Month starts empty for 2027 work.
-    expect(window.location.search).toBe(`?year=${new Date().getFullYear() + 1}`);
+    expect(window.location.search).toBe("");
     expect(window.location.hash).toBe("#x");
+  });
+
+  it("enterTestModeFromUrl treats ?sandbox=1 as sandbox and strips it", async () => {
+    installBrowserShims("http://localhost/board?sandbox=1");
+    const mod = await import("@/lib/crew-test-mode");
+    mod.enterTestModeFromUrl();
+    expect(mod.isTestMode()).toBe(true);
+    expect(sessionStorage.getItem("crew-sandbox")).toBe("1");
+    expect(window.location.search).toBe("");
   });
 
   it("writes stay in the session overlay, not the live localStorage map", async () => {

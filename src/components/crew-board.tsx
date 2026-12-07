@@ -151,7 +151,7 @@ import {
   toggleStopover,
   type CrewStopoverBook,
 } from "@/lib/crew-stopovers";
-import { addScheduleYear, loadScheduleYears } from "@/lib/crew-years";
+import { addScheduleYear, loadOpenYear, loadScheduleYears, saveOpenYear } from "@/lib/crew-years";
 import {
   addPersonUnderRole,
   hidePerson,
@@ -287,18 +287,7 @@ export function CrewBoard({
   const [hydrated, setHydrated] = useState(false);
   const [role, setRole] = useState("");
   const [site, setSite] = useState("");
-  const [scheduleYear, setScheduleYear] = useState<number>(() => {
-    if (typeof window === "undefined") return CREW_SCHEDULE.year;
-    try {
-      // Test Mode practices on the planning year (empty 2027), not the Excel sheet year.
-      if (sessionStorage.getItem("crew-test-mode") === "1") {
-        return new Date().getFullYear() + 1;
-      }
-    } catch {
-      /* ignore */
-    }
-    return CREW_SCHEDULE.year;
-  });
+  const [scheduleYear, setScheduleYear] = useState<number>(() => loadOpenYear());
   const [scheduleYears, setScheduleYears] = useState<number[]>(() => [...loadScheduleYears()]);
   /** Only set when jumping from Year tape, keeps Month free-scroll starting at January. */
   const [monthScrollTo, setMonthScrollTo] = useState<string | null>(null);
@@ -403,18 +392,16 @@ export function CrewBoard({
   }, [registerRestorer]);
 
   useEffect(() => {
-    const yearParam = Number(searchParams.get("year") || "");
-    if (yearParam && Number.isInteger(yearParam)) {
-      startTransition(() => {
-        setScheduleYear(yearParam);
-        setScheduleYears((current) => (current.includes(yearParam) ? current : addScheduleYear(current, yearParam)));
-      });
+    const chosen = loadOpenYear();
+    if (chosen !== scheduleYear) {
+      startTransition(() => setScheduleYear(chosen));
     }
+    const yearParam = Number(searchParams.get("year") || "");
     const monthParam = searchParams.get("month") || searchParams.get("start");
     if (monthParam && /^\d{4}-\d{2}/.test(monthParam)) {
       const monthIso = monthStartFromIso(monthParam.length === 7 ? `${monthParam}-01` : monthParam);
       const monthYear = Number(monthIso.slice(0, 4));
-      const activeYear = yearParam && Number.isInteger(yearParam) ? yearParam : scheduleYear;
+      const activeYear = chosen;
       if (monthYear === activeYear) {
         setMonthCursor(monthIso);
         setMonthScrollTo(monthIso);
@@ -1215,6 +1202,7 @@ export function CrewBoard({
                 setMonthCursor(monthIso);
                 setMonthScrollTo(monthIso);
                 setScheduleYear(year);
+                saveOpenYear(year);
                 router.push(
                   withYearQuery("/month", {
                     month: `${year}-${month}`,
@@ -2315,7 +2303,7 @@ export function CrewBoard({
               snap={selected}
               ops={selectedOps}
               staffName={staffName}
-              year={CREW_SCHEDULE.year}
+              year={scheduleYear}
               flightBook={flightBook}
               sites={sitesBook.sites}
               roles={roleCatalog}

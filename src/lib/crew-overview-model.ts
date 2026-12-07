@@ -7,7 +7,6 @@ import {
   ASSUMED_BOOKED_BEFORE,
   BOOK_BEFORE_ARRIVAL_DAYS,
   buildKatrinaChecklist,
-  inclusiveOut,
   type ChecklistItem,
   type CrewRotation,
   type ReminderThresholds,
@@ -83,18 +82,11 @@ function resolveArriveFromCalendar(
   rotation: CrewRotation,
 ): { in: string; site: string; tentative: boolean } | null {
   const calendarStint = stintForRotation(row, rotation);
-  if (calendarStint) {
-    return {
-      in: calendarStint.from,
-      site: calendarStint.site || rotation.site || "",
-      tentative: Boolean(calendarStint.tentative || calendarStint.unsure),
-    };
-  }
-  if ((row?.person.stints || []).length > 0) return null;
+  if (!calendarStint) return null;
   return {
-    in: rotation.plannedIn,
-    site: rotation.site || "",
-    tentative: false,
+    in: calendarStint.from,
+    site: calendarStint.site || rotation.site || "",
+    tentative: Boolean(calendarStint.tentative || calendarStint.unsure),
   };
 }
 
@@ -122,19 +114,15 @@ function resolveLeaveFromCalendar(
   rotation: CrewRotation,
 ): { out: string; site: string } | null {
   const calendarStint = stintForRotation(row, rotation);
-  if (calendarStint) {
-    const out = inclusiveOutFromStint(calendarStint);
-    if (!out) return null;
-    return { out, site: leaveSiteFromStint(calendarStint) || rotation.site || "" };
-  }
-  if ((row?.person.stints || []).length > 0) return null;
-  const out = inclusiveOut(rotation);
+  if (!calendarStint) return null;
+  const out = inclusiveOutFromStint(calendarStint);
   if (!out) return null;
-  return { out, site: rotation.site || "" };
+  return { out, site: leaveSiteFromStint(calendarStint) || rotation.site || "" };
 }
 
-/** Live camp under the person today (Month colours), else snapshot mark. */
+/** Camp under the person today, from the Calendar only once they have stays. */
 function liveSite(person: CrewPerson, asOf: string, fallback: string | null) {
+  if (person.stints && person.stints.length > 0) return siteOnDay(person, asOf);
   return siteOnDay(person, asOf) || fallback;
 }
 
@@ -317,22 +305,49 @@ export function buildWeekStory({
     }
   }
 
-  // Live calendar only — do not invent week lines from old Excel day marks.
+  // Travel days and site changes painted on the Calendar (not a leftover desk rotation).
   for (const row of rows) {
     if (row.person.active === false) continue;
-    if (row.duty !== "in_transit") continue;
-    const rotation = latestStartedRotation(book, row.person.id, asOf);
-    movedThisWeek.add(row.person.id);
-    push({
-      id: `${row.person.id}:transit-now`,
-      kind: "travelling",
-      sortDate: asOf,
-      text: row.site
-        ? `${row.person.name} is on the way to ${row.site}.`
-        : `${row.person.name} is travelling right now.`,
-      personId: row.person.id,
-      rotationId: rotation?.id ?? null,
-    });
+    const name = row.person.name;
+    for (const stint of row.person.stints || []) {
+      const rotation =
+        book.rotations.find((item) => item.personId === row.person.id && (item.plannedIn === stint.from || item.plannedIn === stint.idFrom)) ||
+        null;
+      const segments = stint.segments || [];
+      for (const segment of segments) {
+        if (segment.kind !== "travel") continue;
+        if (segment.out <= weekStart || segment.from > weekEnd) continue;
+        const when = segment.from < weekStart ? weekStart : segment.from;
+        movedThisWeek.add(row.person.id);
+        const route = segment.route || segment.label;
+        push({
+          id: `${row.person.id}:travel:${segment.from}`,
+          kind: "travelling",
+          sortDate: when,
+          text: route
+            ? `${name} is travelling ${route}.`
+            : `${name} is travelling.`,
+          personId: row.person.id,
+          rotationId: rotation?.id ?? null,
+        });
+      }
+      const sites = segments.filter((segment) => segment.kind === "site" && segment.site);
+      for (let index = 1; index < sites.length; index += 1) {
+        const segment = sites[index]!;
+        const previous = sites[index - 1]!;
+        if (!segment.site || segment.site === previous.site) continue;
+        if (segment.from < weekStart || segment.from > weekEnd) continue;
+        movedThisWeek.add(row.person.id);
+        push({
+          id: `${row.person.id}:move:${segment.from}:${segment.site}`,
+          kind: "move",
+          sortDate: segment.from,
+          text: `${name} moves from ${previous.site} to ${segment.site} ${whenPhrase(segment.from, asOf)}.`,
+          personId: row.person.id,
+          rotationId: rotation?.id ?? null,
+        });
+      }
+    }
   }
 
   // Who stays put this week (still here), grouped by live calendar site.

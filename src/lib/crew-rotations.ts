@@ -474,11 +474,7 @@ export function mergeRotationBook(people: CrewPerson[], stored: RotationBook): R
     }
   }
 
-  // Keep orphaned persisted rotations (manual links) that weren't regenerated
-  for (const leftover of byId.values()) {
-    derived.push(leftover);
-  }
-
+  // A stay that is gone from the Calendar is gone. Do not keep a desk rotation for it.
   return {
     version: 1,
     rotations: derived.sort(

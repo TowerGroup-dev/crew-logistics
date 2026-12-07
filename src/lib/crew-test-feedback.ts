@@ -3,7 +3,27 @@
  * a person row, and so on — not a generic page note.
  */
 
-/** First short, readable name in the list. Falls back to the whole page. */
+const PAGES: Record<string, string> = {
+  "/": "Overview",
+  "/month": "Month",
+  "/year": "Year",
+  "/list": "List",
+  "/employees": "Employees",
+  "/travel": "Travel",
+  "/accommodation": "Accommodation",
+  "/planning": "Crew-Project Overlook",
+  "/reports": "Reports",
+  "/settings": "Settings",
+  "/actions": "Actions",
+  "/alerts": "Alerts",
+};
+
+/** The page they are actually on, such as Crew-Project Overlook or Travel. */
+export function pageLabel(path: string) {
+  const keys = Object.keys(PAGES).filter((key) => key !== "/").sort((a, b) => b.length - a.length);
+  const hit = keys.find((key) => path === key || path.startsWith(`${key}/`));
+  return hit ? PAGES[hit] : path === "/" ? PAGES["/"] : path;
+}
 export function pickArea(candidates: string[]): string {
   for (const raw of candidates) {
     const text = raw.replace(/\s+/g, " ").trim();

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { addDays, formatMedium } from "@/lib/dates";
 import { CrewConfirmDialog } from "@/components/crew-confirm-dialog";
@@ -577,7 +577,7 @@ export function CrewWorkforcePlanningPanel({
       </div>
       )}
 
-      {dayByDay ? <OverlookTopScroll rootRef={panelRef} year={year} watch={`${view}-${columns.length}-${yearProjects.length}`} /> : null}
+      <OverlookTopScroll rootRef={panelRef} year={year} watch={`${view}-${columns.length}-${yearProjects.length}-${dayByDay}`} />
       {view === "people" ? (
         <CrewOverlookPeople
           weeks={weeks}
@@ -749,9 +749,7 @@ export function CrewWorkforcePlanningPanel({
                   <button type="button" onClick={() => setOpenMonth(null)} className="font-semibold text-foreground hover:underline">
                     Back to year
                   </button>
-                ) : (
-                  "Tap a month for its weeks"
-                )}
+                ) : null}
               </div>
               {monthSpans.map((span) => (
                 <MonthLabel
@@ -776,11 +774,7 @@ export function CrewWorkforcePlanningPanel({
                       Who is free
                     </button>
                   </span>
-                ) : (
-                  <>
-                    <span className="normal-case tracking-normal">Tap a week for its days</span>
-                  </>
-                )}
+                ) : null}
               </div>
               {columns.map((column) => (
                 <button
@@ -1916,7 +1910,7 @@ function ProjectSheet({
 
 /** Every-day view bar (Full year view off), pinned at the top while scrolling down: previous / next month. */
 function OverlookTopScroll({ rootRef, watch, year }: { rootRef: React.RefObject<HTMLDivElement | null>; watch: string; year: number }) {
-  const [state, setState] = useState({ left: 0, max: 0, month: 0 });
+  const [state, setState] = useState({ left: 0, max: 0, month: 0, width: 0 });
   const scrollerRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const scroller = rootRef.current?.querySelector<HTMLElement>("[data-overlook-scroll]") ?? null;
@@ -1924,12 +1918,11 @@ function OverlookTopScroll({ rootRef, watch, year }: { rootRef: React.RefObject<
     if (!scroller) return;
     const read = () => {
       const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
-      // Month at the left edge: the first day header still in view.
       const heads = [...scroller.querySelectorAll<HTMLElement>("[data-day-head]")];
       const name = (heads[0]?.parentElement?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
       const first = heads.find((head) => head.offsetLeft + head.offsetWidth > scroller.scrollLeft + name + 4);
       const month = first ? Number(first.dataset.dayHead!.slice(5, 7)) - 1 : 0;
-      setState({ left: scroller.scrollLeft, max, month });
+      setState({ left: scroller.scrollLeft, max, month, width: 0 });
     };
     read();
     scroller.addEventListener("scroll", read, { passive: true });
@@ -1940,35 +1933,47 @@ function OverlookTopScroll({ rootRef, watch, year }: { rootRef: React.RefObject<
       observer.disconnect();
     };
   }, [rootRef, watch]);
-  const go = (month: number) => {
-    if (month < 0 || month > 11) return;
-    scrollOverlookTo(rootRef.current, `${year}-${String(month + 1).padStart(2, "0")}-01`);
+  const go = (dir: -1 | 1) => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    if (scroller.querySelector("[data-day-head]")) {
+      const month = state.month + dir;
+      if (month < 0 || month > 11) return;
+      scrollOverlookTo(rootRef.current, `${year}-${String(month + 1).padStart(2, "0")}-01`);
+      return;
+    }
+    scroller.scrollBy({ left: dir * Math.max(240, scroller.clientWidth * 0.8), behavior: "smooth" });
   };
+  if (state.max <= 0) return null;
   return (
     <div
-      className="flex w-fit items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 shadow-sm"
-      style={{ position: "sticky", top: "var(--crew-nav-h, 0px)", zIndex: 20 }}
+      className="sticky z-20 w-full bg-card py-2"
+      style={{ top: "var(--crew-nav-h, 0px)" }}
       data-overlook-bar
     >
-      <button
-        type="button"
-        onClick={() => go(state.month - 1)}
-        disabled={state.month === 0}
-        className="h-8 shrink-0 rounded-md border border-border px-2.5 text-sm font-medium hover:bg-muted disabled:opacity-40"
-      >
-        ‹ {MONTHS[Math.max(0, state.month - 1)]}
-      </button>
-      <span className="w-20 shrink-0 text-center text-sm font-semibold">
-        {MONTHS[state.month]} {year}
-      </span>
-      <button
-        type="button"
-        onClick={() => go(state.month + 1)}
-        disabled={state.month === 11}
-        className="h-8 shrink-0 rounded-md border border-border px-2.5 text-sm font-medium hover:bg-muted disabled:opacity-40"
-      >
-        {MONTHS[Math.min(11, state.month + 1)]} ›
-      </button>
+      <div className="mb-1 flex items-center gap-2">
+        <button
+          type="button"
+          aria-label="Scroll calendar left"
+          onClick={() => go(-1)}
+          disabled={state.left <= 0}
+          className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-card text-primary shadow-sm hover:bg-muted disabled:opacity-40"
+        >
+          <ChevronLeft className="size-5" />
+        </button>
+        <button
+          type="button"
+          aria-label="Scroll calendar right"
+          onClick={() => go(1)}
+          disabled={state.left >= state.max - 1}
+          className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-card text-primary shadow-sm hover:bg-muted disabled:opacity-40"
+        >
+          <ChevronRight className="size-5" />
+        </button>
+        <span className="text-sm font-semibold">
+          {MONTHS[state.month]} {year}
+        </span>
+      </div>
     </div>
   );
 }

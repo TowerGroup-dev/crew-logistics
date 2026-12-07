@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Activity, AlertTriangle, Clock, Gauge, Mail, MessageSquare, RefreshCw, Snail, Users } from "lucide-react";
+import { Activity, AlertTriangle, Gauge, Mail, RefreshCw, Users } from "lucide-react";
+import { pageLabel } from "@/lib/crew-test-feedback";
 import type { TestLogLine } from "@/lib/crew-test-log";
 import { cn } from "@/lib/cn";
 
@@ -12,28 +13,7 @@ function secs(ms: number) {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
-const PAGE_NAMES: Record<string, string> = {
-  "/": "Overview",
-  "/month": "Month",
-  "/year": "Year",
-  "/list": "List",
-  "/employees": "Employees",
-  "/travel": "Travel",
-  "/accommodation": "Accommodation",
-  "/planning": "Crew-Project Overlook",
-  "/reports": "Reports",
-  "/settings": "Settings",
-  "/actions": "Actions",
-  "/alerts": "Alerts",
-};
-const pageName = (p: string) => PAGE_NAMES[p] ?? p;
-const FEEDBACK_LABEL: Record<string, string> = { works: "Works well", problem: "Problem", suggestion: "Suggestion", overall: "Overall" };
-const FEEDBACK_TONE: Record<string, string> = {
-  works: "bg-slate-100 text-slate-800",
-  problem: "bg-rose-50 text-rose-800",
-  suggestion: "bg-sky-50 text-sky-800",
-  overall: "bg-muted text-foreground",
-};
+const pageName = (p: string) => pageLabel(p);
 
 function sessionNote(s: { pages: number; comments: number; errors: number; freezes: number }) {
   if (s.errors) return "The app hit an error.";
@@ -129,14 +109,12 @@ export function CrewTestLogReport() {
     return { sessions: [...sessions.entries()].sort((a, b) => b[1].last.localeCompare(a[1].last)), pageRows, errors, requests, emails, feedback, loads, time };
   }, [lines]);
 
-  const freezes = r.pageRows.reduce((n, p) => n + p.freezes, 0);
-
   return (
     <div className="flex flex-col gap-5 py-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold">Tester feedback</h1>
-          <p className="text-sm text-muted-foreground">Who commented, which part of the page they meant, and whether the pages held up while they tested. Saved here, not on the schedule.</p>
+          <p className="text-sm text-muted-foreground">What people wrote, and which page they were on.</p>
         </div>
         <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-9 rounded-lg border border-input bg-card px-2 text-sm">
           {[1, 7, 14, 30, 90].map((d) => (
@@ -163,31 +141,25 @@ export function CrewTestLogReport() {
 
       {lines && lines.length > 0 ? (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <Kpi icon={<Users className="size-4" />} label="Testers" value={String(new Set(r.sessions.map(([, s]) => s.tester)).size)} />
-            <Kpi icon={<MessageSquare className="size-4" />} label="Comments" value={String(r.feedback.length)} />
-            <Kpi icon={<Clock className="size-4" />} label="Time testing" value={minutes(r.time)} />
-            <Kpi icon={<Gauge className="size-4" />} label="Typical page" value={`${secs(median(r.loads))}`} />
-            <Kpi icon={<Snail className="size-4" />} label="Freezes" value={String(freezes)} />
-            <Kpi icon={<AlertTriangle className="size-4" />} label="Errors" value={String(r.errors.length)} />
-          </div>
-
-          <Section title={`Feedback and suggestions (${r.feedback.length})`} icon={<MessageSquare className="size-4" />}>
-            {r.feedback.length === 0 ? <p className="text-sm text-muted-foreground">No feedback written yet.</p> : null}
-            <ul className="flex flex-col gap-2 text-sm">
-              {r.feedback.slice().reverse().map((f, i) => (
-                <li key={i} className="rounded-lg border border-border px-3 py-2">
-                  <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span className={cn("rounded-full px-2 py-0.5 font-semibold", FEEDBACK_TONE[f.kind] ?? "bg-muted text-foreground")}>{FEEDBACK_LABEL[f.kind] ?? f.kind}</span>
-                    {f.tester} · {f.device || "Device not recorded"} · {f.speedMs != null ? secs(f.speedMs) : "speed not measured"} · {pageName(f.path)} · {f.area || (f.kind === "overall" ? "Whole test" : "This page")} ·{" "}
-                    {new Date(f.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                  </span>
-                  <span className="mt-1 block whitespace-pre-wrap">{f.text}</span>
+          <ul className="flex flex-col gap-2">
+            {r.feedback.length === 0 ? <li className="text-sm text-muted-foreground">No notes yet.</li> : null}
+            {r.feedback.slice().reverse().map((f, i) => {
+              const page = pageName(f.path);
+              const place = !f.area || f.area === "This page" || f.area === page ? page : `${page} · ${f.area}`;
+              return (
+                <li key={i} className="rounded-xl border border-border bg-card px-4 py-3">
+                  <p className="text-xs text-muted-foreground">
+                    {place} · {f.tester} · {new Date(f.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm">{f.text}</p>
                 </li>
-              ))}
-            </ul>
-          </Section>
+              );
+            })}
+          </ul>
 
+          <details className="rounded-xl border border-border bg-card px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium">Speed and errors</summary>
+            <div className="mt-4 flex flex-col gap-5">
           <Section title={`How testing went (${r.sessions.length} sessions)`} icon={<Users className="size-4" />}>
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-muted-foreground">
@@ -298,19 +270,10 @@ export function CrewTestLogReport() {
               ))}
             </ul>
           </Section>
+            </div>
+          </details>
         </>
       ) : null}
-    </div>
-  );
-}
-
-function Kpi({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-border bg-card px-4 py-3">
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {icon} {label}
-      </p>
-      <p className="text-2xl font-semibold">{value}</p>
     </div>
   );
 }

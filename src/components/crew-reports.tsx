@@ -268,7 +268,7 @@ export function CrewMonthlyReportPanel({
     <div className="crew-report space-y-8 p-4 sm:p-6" data-print-root>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-[0.16em] text-primary uppercase">Tower Arctic Ltd. · Crew report</p>
+          <p className="text-xs font-semibold tracking-[0.14em] text-primary">Tower Arctic LTD. · Crew report</p>
           <h2 className="mt-1 font-heading text-2xl tracking-tight">{summary.label} operations</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Report updated · {formatMedium(todayInZone())} · {formatMedium(summary.from)} to{" "}
