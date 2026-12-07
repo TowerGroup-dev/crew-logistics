@@ -14,8 +14,8 @@ export type TestLogEvent =
   | { t: "error"; path: string; message: string }
   | { t: "request"; path: string; url: string; method: string; status: number; ms: number }
   | { t: "email"; path: string; kind: string; subject: string }
-  /** What the tester wrote: on a page (works / problem / suggestion) or when leaving (overall). */
-  | { t: "feedback"; path: string; kind: FeedbackKind; text: string }
+  /** What the tester wrote about a spot on the page (Search, a button) or the whole test. */
+  | { t: "feedback"; path: string; kind: FeedbackKind; text: string; area?: string; device?: string; speedMs?: number | null }
   | { t: "ping" }
 
 export type FeedbackKind = "works" | "problem" | "suggestion" | "overall";
@@ -28,6 +28,20 @@ const NAME = "crew-test-name";
 let queue: TestLogLine[] = [];
 let started = false;
 let lastClick = 0;
+const pageSpeed = new Map<string, number>();
+
+/** Phone/computer, browser, and screen size at the moment of a comment. */
+export function deviceLabel() {
+  const ua = navigator.userAgent;
+  const kind = /iPhone|Android/i.test(ua) ? "Phone" : /iPad/i.test(ua) ? "Tablet" : "Computer";
+  const browser = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : /Firefox\//.test(ua) ? "Firefox" : "Other";
+  return `${kind} · ${browser} · ${window.innerWidth}x${window.innerHeight}`;
+}
+
+/** Name, device, and how long this page took to open. Sent with every comment. */
+export function feedbackFacts(path: string) {
+  return { device: deviceLabel(), speedMs: pageSpeed.get(path) ?? null };
+}
 
 export function testerName() {
   return (typeof sessionStorage !== "undefined" && sessionStorage.getItem(NAME)) || "";
@@ -78,10 +92,12 @@ export function logPageView() {
   // Let the page draw, then measure how much it had to draw.
   setTimeout(() => {
     const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+    const ms = since !== null && since < 30000 ? Math.round(since + 0) : firstLoadMs();
+    if (ms != null) pageSpeed.set(path(), ms);
     logTest({
       t: "page",
       path: path(),
-      ms: since !== null && since < 30000 ? Math.round(since + 0) : firstLoadMs(),
+      ms,
       nodes: document.getElementsByTagName("*").length,
       heapMb: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null,
     });

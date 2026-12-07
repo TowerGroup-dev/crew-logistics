@@ -17,6 +17,7 @@ import { CREW_AVAILABLE_YEARS, CREW_SCHEDULE } from "@/lib/crew-schedule";
 import { loadScheduleYears } from "@/lib/crew-years";
 import { cn } from "@/lib/cn";
 import { CrewSyncStatus } from "@/components/crew-sync-status";
+import { TowerAppsMenu } from "@/components/tower-apps-menu";
 
 /** First-paint year list only (no localStorage) so server HTML matches the client. */
 function defaultScheduleYears() {
@@ -289,6 +290,7 @@ export function CrewNav({
         ) : null}
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <TowerAppsMenu current="crew" />
           <span className="hidden sm:contents">
             {clientReady ? <CrewSyncStatus /> : (
               <span className="inline-flex h-8 min-w-[5.5rem] items-center rounded-lg border border-input bg-card px-2.5 text-xs text-muted-foreground">
@@ -504,7 +506,7 @@ export function CrewNav({
 
 /**
  * Test Mode is opened in a NEW tab (it starts from a fresh copy of live data, and the page must
- * load with ?test=1 for that). The real tab stays as it was. "Test log" shows what testers did.
+ * load with ?test=1 for that). The real tab stays as it was. Tester feedback shows what they said.
  */
 function TestModeLinks({ pathname, onPick, large }: { pathname: string; onPick: () => void; large?: boolean }) {
   const row = large ? "block border-t border-border px-4 py-3.5 text-base" : "block border-t border-border px-4 py-2.5 text-sm";
@@ -522,7 +524,7 @@ function TestModeLinks({ pathname, onPick, large }: { pathname: string; onPick: 
         Open Test Mode (new tab)
       </a>
       <Link role="menuitem" href="/test-log" onClick={onPick} className={cn(row, "text-foreground hover:bg-sky-50")}>
-        Test log
+        Tester feedback
       </Link>
     </>
   );

@@ -20,6 +20,7 @@ const PAGE_NAMES: Record<string, string> = {
   "/employees": "Employees",
   "/travel": "Travel",
   "/accommodation": "Accommodation",
+  "/planning": "Crew-Project Overlook",
   "/reports": "Reports",
   "/settings": "Settings",
   "/actions": "Actions",
@@ -33,6 +34,16 @@ const FEEDBACK_TONE: Record<string, string> = {
   suggestion: "bg-sky-50 text-sky-800",
   overall: "bg-muted text-foreground",
 };
+
+function sessionNote(s: { pages: number; comments: number; errors: number; freezes: number }) {
+  if (s.errors) return "The app hit an error.";
+  if (s.freezes) return "A page stalled.";
+  if (s.comments && s.pages > 1) return "Moved through the app and left comments.";
+  if (s.comments) return "Left comments.";
+  if (s.pages > 1) return "Moved through the app. No comments yet.";
+  if (s.pages === 1) return "Opened one page. No comments yet.";
+  return "Opened Test Mode and did not go further.";
+}
 
 function minutes(ms: number) {
   const m = Math.round(ms / 60000);
@@ -64,13 +75,18 @@ export function CrewTestLogReport() {
 
   const r = useMemo(() => {
     const all = lines ?? [];
-    const sessions = new Map<string, { tester: string; first: string; last: string; pages: number; errors: number; freezes: number; device: string }>();
+    const sessions = new Map<string, { tester: string; first: string; last: string; pages: number; pageNames: string[]; comments: number; errors: number; freezes: number; device: string }>();
     for (const l of all) {
-      const s = sessions.get(l.session) ?? { tester: l.tester, first: l.at, last: l.at, pages: 0, errors: 0, freezes: 0, device: "" };
+      const s = sessions.get(l.session) ?? { tester: l.tester, first: l.at, last: l.at, pages: 0, pageNames: [], comments: 0, errors: 0, freezes: 0, device: "" };
       if (l.tester && l.tester !== "Unnamed tester") s.tester = l.tester;
       if (l.at < s.first) s.first = l.at;
       if (l.at > s.last) s.last = l.at;
-      if (l.t === "page") s.pages++;
+      if (l.t === "page") {
+        s.pages++;
+        const name = pageName(l.path);
+        if (!s.pageNames.includes(name)) s.pageNames.push(name);
+      }
+      if (l.t === "feedback") s.comments++;
       if (l.t === "error") s.errors++;
       if (l.t === "freeze") s.freezes++;
       if (l.t === "start") s.device = `${/iPhone|Android/i.test(l.ua) ? "Phone" : /iPad/i.test(l.ua) ? "Tablet" : "Computer"} · ${/Edg\//.test(l.ua) ? "Edge" : /Chrome\//.test(l.ua) ? "Chrome" : /Safari\//.test(l.ua) ? "Safari" : /Firefox\//.test(l.ua) ? "Firefox" : "Other"} · ${l.screen}`;
@@ -119,8 +135,8 @@ export function CrewTestLogReport() {
     <div className="flex flex-col gap-5 py-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold">Test log</h1>
-          <p className="text-sm text-muted-foreground">What testers said and ran into in Test Mode: feedback, suggestions, speed and errors. Nothing here touches the real schedule.</p>
+          <h1 className="text-2xl font-semibold">Tester feedback</h1>
+          <p className="text-sm text-muted-foreground">Who commented, which part of the page they meant, and whether the pages held up while they tested. Saved here, not on the schedule.</p>
         </div>
         <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-9 rounded-lg border border-input bg-card px-2 text-sm">
           {[1, 7, 14, 30, 90].map((d) => (
@@ -147,8 +163,9 @@ export function CrewTestLogReport() {
 
       {lines && lines.length > 0 ? (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Kpi icon={<Users className="size-4" />} label="Testers" value={String(new Set(r.sessions.map(([, s]) => s.tester)).size)} />
+            <Kpi icon={<MessageSquare className="size-4" />} label="Comments" value={String(r.feedback.length)} />
             <Kpi icon={<Clock className="size-4" />} label="Time testing" value={minutes(r.time)} />
             <Kpi icon={<Gauge className="size-4" />} label="Typical page" value={`${secs(median(r.loads))}`} />
             <Kpi icon={<Snail className="size-4" />} label="Freezes" value={String(freezes)} />
@@ -162,13 +179,45 @@ export function CrewTestLogReport() {
                 <li key={i} className="rounded-lg border border-border px-3 py-2">
                   <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span className={cn("rounded-full px-2 py-0.5 font-semibold", FEEDBACK_TONE[f.kind] ?? "bg-muted text-foreground")}>{FEEDBACK_LABEL[f.kind] ?? f.kind}</span>
-                    {f.tester} · {f.kind === "overall" ? "when leaving" : pageName(f.path)} ·{" "}
+                    {f.tester} · {f.device || "Device not recorded"} · {f.speedMs != null ? secs(f.speedMs) : "speed not measured"} · {pageName(f.path)} · {f.area || (f.kind === "overall" ? "Whole test" : "This page")} ·{" "}
                     {new Date(f.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                   </span>
                   <span className="mt-1 block whitespace-pre-wrap">{f.text}</span>
                 </li>
               ))}
             </ul>
+          </Section>
+
+          <Section title={`How testing went (${r.sessions.length} sessions)`} icon={<Users className="size-4" />}>
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="py-2 pr-3 font-medium">Who</th>
+                  <th className="py-2 pr-3 font-medium">Time</th>
+                  <th className="py-2 pr-3 font-medium">Where they went</th>
+                  <th className="py-2 pr-3 font-medium">Comments</th>
+                  <th className="py-2 pr-3 font-medium">While they tested</th>
+                  <th className="py-2 font-medium">Device</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.sessions.map(([id, s]) => (
+                  <tr key={id} className="border-t border-border align-top">
+                    <td className="py-2 pr-3 font-medium">{s.tester}</td>
+                    <td className="py-2 pr-3 whitespace-nowrap">
+                      {minutes(Date.parse(s.last) - Date.parse(s.first))}
+                      <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                        {new Date(s.first).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3">{s.pageNames.length ? s.pageNames.join(", ") : "Did not open a page"}</td>
+                    <td className="py-2 pr-3">{s.comments}</td>
+                    <td className="py-2 pr-3">{sessionNote(s)}</td>
+                    <td className="py-2 text-xs text-muted-foreground">{s.device}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </Section>
 
           <Section title="Speed by page" icon={<Gauge className="size-4" />}>
@@ -248,35 +297,6 @@ export function CrewTestLogReport() {
                 </li>
               ))}
             </ul>
-          </Section>
-
-          <Section title={`Testers (${r.sessions.length} sessions)`} icon={<Users className="size-4" />}>
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="py-2 pr-3 font-medium">Who</th>
-                  <th className="py-2 pr-3 font-medium">Started</th>
-                  <th className="py-2 pr-3 font-medium">Time</th>
-                  <th className="py-2 pr-3 font-medium">Pages</th>
-                  <th className="py-2 pr-3 font-medium">Freezes</th>
-                  <th className="py-2 pr-3 font-medium">Errors</th>
-                  <th className="py-2 font-medium">Device</th>
-                </tr>
-              </thead>
-              <tbody>
-                {r.sessions.map(([id, s]) => (
-                  <tr key={id} className="border-t border-border">
-                    <td className="py-2 pr-3 font-medium">{s.tester}</td>
-                    <td className="py-2 pr-3">{new Date(s.first).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td>
-                    <td className="py-2 pr-3">{minutes(Date.parse(s.last) - Date.parse(s.first))}</td>
-                    <td className="py-2 pr-3">{s.pages}</td>
-                    <td className="py-2 pr-3">{s.freezes}</td>
-                    <td className={cn("py-2 pr-3", s.errors ? "font-semibold text-rose-700" : "")}>{s.errors}</td>
-                    <td className="py-2 text-xs text-muted-foreground">{s.device}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </Section>
         </>
       ) : null}
