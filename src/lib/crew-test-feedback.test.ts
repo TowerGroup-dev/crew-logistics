@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { areaFromElement, pickArea } from "@/lib/crew-test-feedback";
 
+type FakeEl = {
+  tagName: string;
+  textContent: string;
+  parentElement: FakeEl | null;
+  getAttribute: (name: string) => string | null;
+  closest: (selector: string) => FakeEl | null;
+  chrome?: boolean;
+};
+
 function el(partial: {
   tag?: string;
   aria?: string;
@@ -8,23 +17,10 @@ function el(partial: {
   title?: string;
   name?: string;
   text?: string;
-  parent?: ReturnType<typeof el> | null;
+  parent?: FakeEl | null;
   chrome?: boolean;
-}): ReturnType<typeof node> {
-  return node(partial);
-}
-
-function node(partial: {
-  tag?: string;
-  aria?: string;
-  placeholder?: string;
-  title?: string;
-  name?: string;
-  text?: string;
-  parent?: ReturnType<typeof node> | null;
-  chrome?: boolean;
-}) {
-  const self = {
+}): FakeEl {
+  const self: FakeEl = {
     tagName: partial.tag || "div",
     textContent: partial.text || "",
     parentElement: partial.parent || null,
@@ -37,10 +33,10 @@ function node(partial: {
     },
     closest(selector: string) {
       if (selector !== "[data-crew-test-chrome]") return null;
-      let cur: typeof self | null = self;
+      let cur: FakeEl | null = self;
       while (cur) {
-        if ((cur as { chrome?: boolean }).chrome) return cur;
-        cur = cur.parentElement as typeof self | null;
+        if (cur.chrome) return cur;
+        cur = cur.parentElement;
       }
       return null;
     },
