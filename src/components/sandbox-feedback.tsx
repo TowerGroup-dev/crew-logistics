@@ -157,7 +157,7 @@ export function SandboxFeedback() {
 
   useEffect(() => {
     try {
-      const raw = sessionStorage.getItem("crew-feedback-spot");
+      const raw = sessionStorage.getItem("crew-feedback-spot-v2");
       if (!raw) return;
       const saved = JSON.parse(raw) as { x: number; y: number };
       if (Number.isFinite(saved.x) && Number.isFinite(saved.y)) setSpot(saved);
@@ -272,7 +272,7 @@ export function SandboxFeedback() {
       window.removeEventListener("pointerup", onUp);
       if (latest) {
         try {
-          sessionStorage.setItem("crew-feedback-spot", JSON.stringify(latest));
+          sessionStorage.setItem("crew-feedback-spot-v2", JSON.stringify(latest));
         } catch {
           // the card still stays where it was dropped this visit
         }
@@ -334,12 +334,15 @@ export function SandboxFeedback() {
     "fixed right-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[70] sm:right-6 sm:bottom-6 print:hidden";
   const placed = spot ? "fixed z-[70] print:hidden" : corner;
   const cardHeight = open && !reduced && !snipping ? cardPx : 48;
+  const frameW = typeof window === "undefined" ? cardW : Math.min(cardW, window.innerWidth - 24);
+  const frameH = typeof window === "undefined" ? cardHeight : Math.min(cardHeight, window.innerHeight - 24);
   const placedStyle = spot && typeof window !== "undefined"
     ? {
-        left: Math.min(Math.max(8, spot.x), Math.max(8, window.innerWidth - 400)),
-        top: Math.min(Math.max(8, spot.y), Math.max(8, window.innerHeight - cardHeight - 16)),
+        left: Math.min(Math.max(12, spot.x), Math.max(12, window.innerWidth - frameW - 12)),
+        top: Math.min(Math.max(12, spot.y), Math.max(12, window.innerHeight - frameH - 12)),
         right: "auto" as const,
         bottom: "auto" as const,
+        width: frameW,
       }
     : undefined;
 
@@ -410,8 +413,8 @@ export function SandboxFeedback() {
           aria-label="Feedback"
           style={{
             ...(placedStyle ?? {}),
-            width: reduced ? undefined : cardW,
-            height: reduced ? undefined : `min(${cardPx}px, calc(100dvh - 6rem))`,
+            width: reduced ? undefined : frameW,
+            height: reduced ? undefined : frameH,
           }}
           className={`${placed} relative flex max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[16px] border border-[#d5dde8] bg-white font-sans text-[#1b2433] shadow-2xl ${
             dragging ? "invisible" : ""
@@ -473,7 +476,7 @@ export function SandboxFeedback() {
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
               <fieldset className="grid gap-2">
                 <legend className="mb-2 text-xs font-semibold text-[#5d6b80]">What kind of note?</legend>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2">
                   {SANDBOX_CATEGORIES.map((item) => (
                     <button
                       key={item}
@@ -482,8 +485,8 @@ export function SandboxFeedback() {
                       onClick={() => setCategory(item)}
                       className={
                         item === category
-                          ? "h-9 rounded-[10px] bg-[#2563eb] px-2 text-sm font-semibold whitespace-nowrap text-white"
-                          : "h-9 rounded-[10px] border border-[#d5dde8] bg-white px-2 text-sm font-medium whitespace-nowrap text-[#1b2433] hover:bg-[#f6f8fb]"
+                          ? "h-10 rounded-[10px] bg-[#2563eb] px-3 text-sm font-semibold text-white"
+                          : "h-10 rounded-[10px] border border-[#d5dde8] bg-white px-3 text-sm font-medium text-[#1b2433] hover:bg-[#f6f8fb]"
                       }
                     >
                       {item}
