@@ -335,7 +335,7 @@ function orderedRange(a: string, b: string) {
   return a <= b ? { from: a, to: b } : { from: b, to: a };
 }
 
-/** Cap length only — stays may cross Dec 31 into the next year (e.g. Nov → March). */
+/** Cap length only  -  stays may cross Dec 31 into the next year (e.g. Nov → March). */
 function clampPlaceRange(from: string, to: string) {
   const range = orderedRange(from, to);
   const maxTo = addDays(range.from, MAX_ROTATION_DAYS - 1);
@@ -364,19 +364,19 @@ type DragMode = "place" | "clear" | "open" | "extend" | "moveIn" | "return" | "a
 
 function stintCovering(person: CrewPerson, iso: string) {
   for (const stint of person.stints || []) {
-    // Open (null OUT) stays end at the crew season — they must not run forever.
+    // Open (null OUT) stays end at the crew season  -  they must not run forever.
     const out = exclusiveOutForStint(stint);
     if (stint.from <= iso && iso < out) return stint;
   }
   return null;
 }
 
-/** Last inclusive camp day of a stay (the Departure box) — allowed for leave travel. */
+/** Last inclusive camp day of a stay (the Departure box)  -  allowed for leave travel. */
 function isInclusiveOutDay(person: CrewPerson, iso: string) {
   if (!siteOnDay(person, iso)) return false;
   const stint = stintCovering(person, iso);
   if (!stint) return false;
-  // Open (null OUT) stays still have a last day — season end — so leave travel can paint.
+  // Open (null OUT) stays still have a last day  -  season end  -  so leave travel can paint.
   return iso === stayLastInclusiveDay(stint);
 }
 
@@ -512,7 +512,7 @@ const MonthRow = memo(function MonthRow({
   gridColumns: string;
   daysTrackWidth: string;
   dayColRem: number;
-  /** Left/right spacer tracks for virtualized windows — must render empty cells or days shift under the header. */
+  /** Left/right spacer tracks for virtualized windows  -  must render empty cells or days shift under the header. */
   padStartRem?: number;
   padEndRem?: number;
   actions: MonthRowActions;
@@ -659,7 +659,7 @@ const MonthRow = memo(function MonthRow({
             prevInSameStay &&
             prevSite !== site,
         );
-        // No Arrival label while planned-arrival hatch is on — Confirm paints the one Arrival.
+        // No Arrival label while planned-arrival hatch is on  -  Confirm paints the one Arrival.
         const stintStart = Boolean(
           covering && !stayIsPrelim && site && (isFirstDay || midStayCampArrival),
         );
@@ -769,7 +769,7 @@ const MonthRow = memo(function MonthRow({
           (isTravelBox && bookingOnDay?.direction === "return");
         const comingIn =
           stintStart || (isTravelBox && !goingHome && Boolean(arriveLeg || travelCampColour));
-        // Leave: camp colour already says IQA — corner arrow only, e.g. "→ YOW".
+        // Leave: camp colour already says IQA  -  corner arrow only, e.g. "→ YOW".
         const leaveDestRaw =
           leaveLeg.replace(/^→\s*/, "").trim() ||
           (hubMark || hub ? travelBoxCode(String(hubMark || hub)) : "");
@@ -837,7 +837,7 @@ const MonthRow = memo(function MonthRow({
             data-iso={iso}
             data-person-id={person.id}
             tabIndex={0}
-            // No native title — the floating hover card is the only tip (browser tooltips stacked on top).
+            // No native title  -  the floating hover card is the only tip (browser tooltips stacked on top).
             onClick={() => actions.click(person.id, iso)}
             onPointerDown={(event) => actions.pointerDown(event, person.id, iso, Boolean(site))}
             onContextMenu={(event) => actions.contextMenu(event, person.id, iso)}
@@ -857,7 +857,7 @@ const MonthRow = memo(function MonthRow({
             className={cn(
               "relative flex h-11 min-w-0 items-center justify-center overflow-hidden border-b border-l border-slate-300 text-[0.625rem] font-bold outline-none focus:outline-none focus-visible:outline-none",
               // Continuous stay / window: hairline so columns still read through the colour.
-              // Keep a left edge on the 1st too — otherwise day 30/31 looks open before the blue month rule.
+              // Keep a left edge on the 1st too  -  otherwise day 30/31 looks open before the blue month rule.
               continuousShade && "border-l-black/15",
               monthStartDay && !continuousShade && "border-l-primary/40",
               canEdit ? "cursor-cell select-none touch-none" : "cursor-pointer touch-pan-x touch-pan-y",
@@ -900,7 +900,7 @@ const MonthRow = memo(function MonthRow({
                   ? siteTone(travelCampColour, siteList)
                   : "bg-stone-500 text-white"),
               returnWindow && "bg-[#FFD600] text-stone-900",
-              // Planned arrival: dashed hatch — Confirm locks Arrival.
+              // Planned arrival: dashed hatch  -  Confirm locks Arrival.
               (isPrelimDay || arrivalPreview) &&
                 !paintPreview &&
                 "bg-[repeating-linear-gradient(-45deg,transparent,transparent_2px,rgba(0,0,0,0.14)_2px,rgba(0,0,0,0.14)_4px)] outline outline-2 outline-dashed outline-offset-[-2px] outline-stone-900/55",
@@ -918,7 +918,7 @@ const MonthRow = memo(function MonthRow({
               trimPreview && "opacity-25",
             )}
           >
-            {/* Coming in — bottom-left corner. Camp colour already shows the destination. */}
+            {/* Coming in  -  bottom-left corner. Camp colour already shows the destination. */}
             {arriveCaption ? (
               <span
                 className="pointer-events-none absolute bottom-0.5 left-0.5 z-[1] max-w-[72%] truncate text-left text-[7px] font-bold leading-none tracking-tight"
@@ -927,7 +927,7 @@ const MonthRow = memo(function MonthRow({
                 {arriveCaption}
               </span>
             ) : null}
-            {/* Going home — bottom-right corner. Camp colour already shows the origin. */}
+            {/* Going home  -  bottom-right corner. Camp colour already shows the origin. */}
             {leaveCaption ? (
               <span
                 className="pointer-events-none absolute bottom-0.5 right-0.5 z-[1] max-w-[72%] truncate text-right text-[7px] font-bold leading-none tracking-tight"
@@ -1103,7 +1103,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   onRemoveRotation?: (personId: string, planId: string) => void;
   /** One-shot clear: flights + hotels + stopovers for this stay. */
   onClearStayBooking?: (personId: string, stayFrom: string, stayOutExclusive: string | null) => void;
-  /** Remove the stay (and its travel) in one step — app or sheet. */
+  /** Remove the stay (and its travel) in one step  -  app or sheet. */
   onClearStay?: (
     personId: string,
     stayFrom: string,
@@ -1258,7 +1258,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   function placeStayNow(personId: string, from: string, inclusiveTo: string, siteCode: string) {
     const person = peopleByIdRef.current.get(personId);
     if (!person) {
-      showFlash("Could not place — person not on this calendar. Clear filters and try again.");
+      showFlash("Could not place  -  person not on this calendar. Clear filters and try again.");
       return false;
     }
     const overlap = overlapMessage(person, from, inclusiveTo);
@@ -1327,6 +1327,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   /** Short calendar: names and days scroll together; the sideways bar stays on this pane. */
   const pageBlockRef = useRef<HTMLDivElement>(null);
   const dayHeadScrollRef = useRef<HTMLDivElement>(null);
+  const hScrollRef = useRef<HTMLDivElement>(null);
   const scrollLock = useRef<"main" | "left" | null>(null);
   useEffect(() => {
     const block = pageBlockRef.current;
@@ -1351,14 +1352,11 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
       block.style.height = "";
     };
   }, [active]);
-  /** Height of the day pane's horizontal scrollbar (the names column gets the same space at the bottom). */
-  const [hScrollbarPx, setHScrollbarPx] = useState(0);
   const [vScrollbarPx, setVScrollbarPx] = useState(0);
   useEffect(() => {
     const main = mainScrollRef.current;
     if (!main || typeof ResizeObserver === "undefined") return;
     const measure = () => {
-      setHScrollbarPx(Math.max(0, main.offsetHeight - main.clientHeight));
       setVScrollbarPx(Math.max(0, main.offsetWidth - main.clientWidth));
     };
     measure();
@@ -1427,11 +1425,13 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   const daysTrackWidth = `${days.length * dayColRem}rem`;
   const dayTracks = `repeat(${days.length}, ${dayColRem}rem)`;
 
+  const dayStepRef = useRef(48);
   const dayColPx = useMemo(() => {
     if (typeof window === "undefined") return dayColRem * 16;
     const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     return dayColRem * root;
   }, [dayColRem]);
+  dayStepRef.current = dayColPx || 48;
 
   const dayMeta = useMemo(
     () =>
@@ -1550,6 +1550,8 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   function syncDayHead(left: number) {
     const head = dayHeadScrollRef.current;
     if (head && Math.abs(head.scrollLeft - left) > 1) head.scrollLeft = left;
+    const bar = hScrollRef.current;
+    if (bar && Math.abs(bar.scrollLeft - left) > 1) bar.scrollLeft = left;
   }
 
   function setDaysScrollLeft(left: number) {
@@ -1570,6 +1572,27 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     syncDayHead(main.scrollLeft);
   }, [dayWindow.start, dayWindow.end]);
 
+  // Mouse wheel and trackpad left/right move the days. The row pane itself only scrolls up and down.
+  useEffect(() => {
+    const nodes = [mainScrollRef.current, dayHeadScrollRef.current, hScrollRef.current].filter(
+      (node): node is HTMLDivElement => Boolean(node),
+    );
+    function onWheel(event: WheelEvent) {
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+      if (!delta) return;
+      const main = mainScrollRef.current;
+      if (!main) return;
+      const next = Math.max(0, main.scrollLeft + delta);
+      pinnedScrollLeft.current = next;
+      main.scrollLeft = next;
+      syncDayHead(next);
+      refreshDayWindow();
+      event.preventDefault();
+    }
+    nodes.forEach((node) => node.addEventListener("wheel", onWheel, { passive: false }));
+    return () => nodes.forEach((node) => node.removeEventListener("wheel", onWheel));
+  }, []);
+
   /** Latest handlers for the memoised rows; the object passed down never changes. */
   const rowActionsRef = useRef<MonthRowActions | null>(null);
   rowActionsRef.current = {
@@ -1587,7 +1610,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
         applyStopover(personId, iso, "YK");
         return;
       }
-      // Do not setPointerCapture — draft re-renders replace the cell and drop capture,
+      // Do not setPointerCapture  -  draft re-renders replace the cell and drop capture,
       // which cancelled the place before it stuck. Window move/up tracks the drag instead.
       startDrag(personId, iso, event.button);
     },
@@ -1727,7 +1750,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   );
 
   useLayoutEffect(() => {
-    // Reset before the open-day scroll effect in the same commit — a useEffect reset
+    // Reset before the open-day scroll effect in the same commit  -  a useEffect reset
     // ran too late and left the previous year's December scroll pinned on 2027.
     didScrollToToday.current = false;
     pinnedScrollLeft.current = 0;
@@ -1844,7 +1867,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     return out;
   }, [rows]);
 
-  /** Pause / terminated / resignation / retirement — under See more, not in the main list. */
+  /** Pause / terminated / resignation / retirement  -  under See more, not in the main list. */
   const seeMoreGroups = useMemo(() => {
     const roleRank = (value: string) => {
       const key = normalizeRole(value);
@@ -2018,6 +2041,19 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
         setPaintBrush(defaultSiteBrush());
         return;
       }
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        if (target?.closest("[role='menu'], [role='dialog']")) return;
+        const main = mainScrollRef.current;
+        if (!main) return;
+        const step = dayStepRef.current || 48;
+        const next = Math.max(0, main.scrollLeft + (event.key === "ArrowRight" ? step : -step));
+        pinnedScrollLeft.current = next;
+        main.scrollLeft = next;
+        syncDayHead(next);
+        refreshDayWindow();
+        event.preventDefault();
+        return;
+      }
       if (!staySelection || !(onClearStay || onRemoveRotation)) return;
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
@@ -2111,7 +2147,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
         return;
       }
       // Click (no drag): window from that day through Arrival (or Arrival → click if later).
-      // Drag: paint exactly the days you cover — including days before Arrival.
+      // Drag: paint exactly the days you cover  -  including days before Arrival.
       const range = active.moved
         ? orderedRange(active.start, active.end)
         : arrivalWindowFromStayDay({
@@ -2236,7 +2272,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     setStaySelection(null);
   }
 
-  // Always call the latest commit / move — mount-only listeners used to keep stale closures.
+  // Always call the latest commit / move  -  mount-only listeners used to keep stale closures.
   const commitDragRef = useRef(commitDrag);
   commitDragRef.current = commitDrag;
   const moveDragRef = useRef<(personId: string, iso: string) => void>(() => {});
@@ -2365,7 +2401,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     }
     end = clampPlaceRange(stint.from, end).to;
     const newOut = addDays(end, 1);
-    // Open sheet stays (OUT not set) must still get an explicit OUT — otherwise
+    // Open sheet stays (OUT not set) must still get an explicit OUT  -  otherwise
     // "End stay" on Dec 31 looks like a no-op and the stay never shows OUT.
     if (newOut === effectiveOut && !openStay) {
       showFlash(`Stay already ends ${formatMedium(end)}`);
@@ -2392,7 +2428,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     );
   }
 
-  /** Next camp colour on/after this day — sensible To default. */
+  /** Next camp colour on/after this day  -  sensible To default. */
   function campAhead(person: CrewPerson, iso: string) {
     const here = siteOnDay(person, iso);
     if (here) return here;
@@ -2600,7 +2636,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
 
     if (siteOnDay(person, iso)) {
       if (paintBrushRef.current.kind === "travel") {
-        // OUT day = leave day — paint Site → Home travel from here.
+        // OUT day = leave day  -  paint Site → Home travel from here.
         if (isInclusiveOutDay(person, iso)) {
           dragRef.current = { personId, anchor: iso, start: iso, end: iso, mode: "place", moved: false };
           setDraft({ personId, start: iso, end: iso, mode: "place" });
@@ -2667,7 +2703,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
       return;
     }
 
-    // Planned arrival: drag either edge — grow the current window (before Arrival and into stay).
+    // Planned arrival: drag either edge  -  grow the current window (before Arrival and into stay).
     if (active.mode === "arrival") {
       const person = peopleById.get(personId);
       const stint =
@@ -2864,7 +2900,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
             <button
               type="button"
               disabled={!canEdit}
-              title="Planned arrival — paint a window before and/or after Arrival (drag either way); Confirm locks the day"
+              title="Planned arrival  -  paint a window before and/or after Arrival (drag either way); Confirm locks the day"
               onClick={() => setPaintBrush({ kind: "arrival" })}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 font-semibold transition-colors sm:px-2.5",
@@ -2882,7 +2918,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
             <button
               type="button"
               disabled={!canEdit}
-              title="Return — paint yellow booking window on stay days"
+              title="Return  -  paint yellow booking window on stay days"
               onClick={() => setPaintBrush({ kind: "return" })}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 font-semibold transition-colors sm:px-2.5",
@@ -3008,7 +3044,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
       </div>
 
       {/* Short pane: headers stay put, crew scrolls up and down, days scroll left and right on this pane. */}
-      <div ref={pageBlockRef} className="crew-calendar-pane flex min-h-[18rem] min-w-0">
+      <div ref={pageBlockRef} className="crew-calendar-pane flex min-h-[36rem] min-w-0">
         <div className="flex min-h-0 w-full">
           <div
             className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-border"
@@ -3389,27 +3425,29 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
                   : null}
               </div>
             ) : null}
-            {/* Same height as the day pane's bottom scrollbar, so names and boxes line up all the way down. */}
-            <div aria-hidden style={{ height: hScrollbarPx }} />
             </div>
+            {/* Matches the sideways bar under the days, so the last name lines up with the last row. */}
+            <div aria-hidden className="h-3 shrink-0" />
           </div>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div
             ref={dayHeadScrollRef}
-            className="crew-days-h-scroll relative z-30 shrink-0 overflow-hidden border-b border-border bg-card"
+            className="crew-days-head relative z-30 shrink-0 border-b border-border bg-card"
             style={{ paddingRight: vScrollbarPx }}
           >
             {daysHeader}
           </div>
           <div
             ref={mainScrollRef}
-            className="crew-days-h-scroll min-h-0 min-w-0 flex-1 overflow-auto"
+            className="crew-days-body min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
             onScroll={() => {
               const main = mainScrollRef.current;
               if (!main) return;
               pinnedScrollLeft.current = main.scrollLeft;
               syncDayHead(main.scrollLeft);
+              const bar = hScrollRef.current;
+              if (bar && Math.abs(bar.scrollLeft - main.scrollLeft) > 1) bar.scrollLeft = main.scrollLeft;
               const left = leftScrollRef.current;
               if (left && scrollLock.current !== "left" && Math.abs(left.scrollTop - main.scrollTop) > 1) {
                 scrollLock.current = "main";
@@ -3447,7 +3485,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
               <div key={`days-${group.role}`}>
                 <div
                   className={cn(
-                    "sticky top-[5.5rem] z-20 h-10 border-y border-slate-300 bg-slate-200",
+                    "sticky top-0 z-20 h-10 border-y border-slate-300 bg-slate-200",
                     groupIndex > 0 && "border-t-2",
                   )}
                   style={{ width: daysTrackWidth, minWidth: daysTrackWidth }}
@@ -3535,6 +3573,21 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
             </div>
           ) : null}
           </div>
+          </div>
+          <div
+            ref={hScrollRef}
+            className="crew-days-xbar h-3 shrink-0 overflow-x-auto overflow-y-hidden"
+            onScroll={() => {
+              const bar = hScrollRef.current;
+              const main = mainScrollRef.current;
+              if (!bar || !main || Math.abs(main.scrollLeft - bar.scrollLeft) <= 1) return;
+              pinnedScrollLeft.current = bar.scrollLeft;
+              main.scrollLeft = bar.scrollLeft;
+              syncDayHead(bar.scrollLeft);
+              refreshDayWindow();
+            }}
+          >
+            <div aria-hidden style={{ width: daysTrackWidth, height: 1 }} />
           </div>
           </div>
         </div>
@@ -3673,7 +3726,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
                 (stint && isTentative && tentativeArrivalFrom(stint)) || stint?.from || click;
               const curEnd =
                 (stint && isTentative && tentativeArrivalThrough(stint)) || stint?.from || click;
-              // Expand existing window, or seed from click ↔ Arrival — may start before Arrival.
+              // Expand existing window, or seed from click ↔ Arrival  -  may start before Arrival.
               let applyStart = click < curStart ? click : curStart;
               let applyEnd = click > curEnd ? click : curEnd;
               if (stint && !isTentative) {
@@ -4617,7 +4670,7 @@ function CellMenuFlyoutBranch({
         }
         maxHeight = Math.min(maxHeight, vh - pad - top);
       } else {
-        // More room above — grow upward from the row.
+        // More room above  -  grow upward from the row.
         maxHeight = Math.min(ideal, spaceAbove);
         top = rect.bottom - maxHeight;
         if (top < pad) {

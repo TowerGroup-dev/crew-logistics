@@ -431,7 +431,7 @@ export function CrewTripForm({
               </li>
             ))}
           </ol>
-          {/* One booking, one travel date — ends are already set above. */}
+          {/* One booking, one travel date  -  ends are already set above. */}
           {legs.length <= 1 ? (
             <label className="grid max-w-[14rem] gap-1">
               <span className={fieldClass}>Travel date</span>

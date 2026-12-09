@@ -13,7 +13,7 @@ export type PlaceRotationInput = {
   role: string;
   /** Optional coordinator note on this placement (NAV-08). */
   note?: string;
-  /** Preliminary arrival — Overview reminds to book 2 weeks before IN. */
+  /** Preliminary arrival  -  Overview reminds to book 2 weeks before IN. */
   tentative?: boolean;
   /** Inclusive last day of the arrival window (one day or several). */
   tentativeThrough?: string;

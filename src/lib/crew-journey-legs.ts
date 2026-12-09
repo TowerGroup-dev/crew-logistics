@@ -6,7 +6,7 @@
  *   (intermediates that day; final camp is the box colour, not repeated in the caption).
  * - Overnight: grey while flying to a hub (Home → YK); camp colour when that day's
  *   destination is a site (YK → KUG). Arrival camp day shows `→ YK`.
- * - Never show sheet prose ("Leaving… confirmed by…") — only airport codes.
+ * - Never show sheet prose ("Leaving… confirmed by…")  -  only airport codes.
  */
 
 import type { FlightSegment } from "@/lib/crew-flights";
@@ -21,7 +21,7 @@ export function normalizeAirportCode(code: string) {
   if (raw === "KU") return "KUG";
   if (raw === "IQ") return "IQA";
   if (raw === "PD" || raw === "PND") return "POND";
-  // Airport / hub codes only — reject sheet prose ("Leaving Iqaluit… confirmed by…").
+  // Airport / hub codes only  -  reject sheet prose ("Leaving Iqaluit… confirmed by…").
   if (!/^[A-Z0-9]{2,8}$/.test(raw)) return "";
   if (raw === "TRV" || raw === "TRAVEL") return "";
   return raw;
@@ -69,7 +69,7 @@ function uniquePath(codes: string[]) {
 
 /**
  * Camp code this travel day should be coloured with, or null for grey (hub / home).
- * Colour follows that day's destination — not the whole trip's final site on every day.
+ * Colour follows that day's destination  -  not the whole trip's final site on every day.
  */
 export function journeyDayDestination(
   segments: FlightSegment[],
@@ -97,7 +97,7 @@ export function journeyDayDestination(
     }
   }
 
-  // Hub overnight / flying home — grey (no camp destination today).
+  // Hub overnight / flying home  -  grey (no camp destination today).
   return null;
 }
 
@@ -124,7 +124,7 @@ export function journeyDayCaption(
   );
   const onCampToday = Boolean(site && isCamp(site, camps));
 
-  // Arrival on camp (site-coloured box) — inbound only.
+  // Arrival on camp (site-coloured box)  -  inbound only.
   if (onCampToday && landingAtCamp) {
     const sameDayChain = legs.filter((leg) => leg.departDate === day && leg.arriveDate === day);
     if (sameDayChain.length) {
@@ -134,7 +134,7 @@ export function journeyDayCaption(
         if (leg.to) codes.push(leg.to);
       }
       const path = uniquePath(codes);
-      // Final camp is the box colour — show the stop(s) before it.
+      // Final camp is the box colour  -  show the stop(s) before it.
       if (path.length && path[path.length - 1] === site) path.pop();
       return formatLegCaption(path);
     }
@@ -189,7 +189,7 @@ export function journeyDayLeaveCaption(
   const legs = sortedLegs(segments);
   if (!legs.length) return "";
 
-  // Arriving at camp today is inbound — not a leave caption.
+  // Arriving at camp today is inbound  -  not a leave caption.
   if (
     site &&
     legs.some((leg) => leg.arriveDate === day && leg.to === site)

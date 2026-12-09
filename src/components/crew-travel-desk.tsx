@@ -83,7 +83,7 @@ function tripsBetween(
   from: string,
   to: string,
 ) {
-  // Index once — avoid scanning all bookings/rotations per stint edge.
+  // Index once  -  avoid scanning all bookings/rotations per stint edge.
   const rotationsByPerson = new Map<string, CrewRotation[]>();
   for (const rotation of rotationBook?.rotations || []) {
     const list = rotationsByPerson.get(rotation.personId);

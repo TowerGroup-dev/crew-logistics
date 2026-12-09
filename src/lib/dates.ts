@@ -35,7 +35,7 @@ export function daysBetween(from: string, to: string) {
   return Math.round(ms / 86_400_000);
 }
 
-/** "1 day" / "3 days" — never "1 days". */
+/** "1 day" / "3 days"  -  never "1 days". */
 export function dayCountLabel(count: number, word = "day") {
   const n = Math.abs(Math.trunc(count));
   return `${n} ${word}${n === 1 ? "" : "s"}`;

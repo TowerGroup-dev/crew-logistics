@@ -1,13 +1,13 @@
 /**
  * Name of the control a tester clicked, so feedback is about Search, a camp chip,
- * a person row, and so on — not a generic page note.
+ * a person row, and so on  -  not a generic page note.
  */
 
 const PAGES: Record<string, string> = {
   "/": "Overview",
-  "/month": "Month",
-  "/year": "Year",
-  "/list": "List",
+  "/month": "Calendar, Month",
+  "/year": "Calendar, Year",
+  "/list": "Calendar, List",
   "/employees": "Employees",
   "/travel": "Travel",
   "/accommodation": "Accommodation",

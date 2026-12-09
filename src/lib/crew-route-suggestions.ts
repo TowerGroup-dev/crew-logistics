@@ -1,6 +1,6 @@
 /**
  * Historical route suggestions from saved journeys (Stage 1–3).
- * Not flight availability — frequency of past From → stops → To only.
+ * Not flight availability  -  frequency of past From → stops → To only.
  */
 
 import type { FlightBook, FlightBooking } from "@/lib/crew-flights";
@@ -23,7 +23,7 @@ function pathFromBooking(booking: FlightBooking): string[] {
 
 /**
  * Suggest connecting routes for an origin → destination from past bookings.
- * Never auto-applies — caller shows Accept / ignore.
+ * Never auto-applies  -  caller shows Accept / ignore.
  */
 export function suggestRoutesFor(
   book: FlightBook | undefined,

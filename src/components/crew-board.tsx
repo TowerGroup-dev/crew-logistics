@@ -86,6 +86,7 @@ import { isChecklistDone, isChecklistDoneExpired, loadChecklistDone } from "@/li
 import { CrewRoleHeader } from "@/components/crew-role-header";
 import { CrewConfirmDialog } from "@/components/crew-confirm-dialog";
 import { CrewRoleAddDialog } from "@/components/crew-role-add-dialog";
+import { SearchBox } from "@/components/search-box";
 import { CrewMonthlyReportPanel } from "@/components/crew-reports";
 import { CrewWorkforcePlanningPanel } from "@/components/crew-workforce-planning";
 import {
@@ -286,7 +287,6 @@ export function CrewBoard({
   const [planningBook, setPlanningBook] = useState<WorkforcePlanningBook>(() => loadPlanningBook());
   const [hydrated, setHydrated] = useState(false);
   const [role, setRole] = useState("");
-  const [site, setSite] = useState("");
   const [scheduleYear, setScheduleYear] = useState<number>(() => loadOpenYear());
   const [scheduleYears, setScheduleYears] = useState<number[]>(() => [...loadScheduleYears()]);
   /** Only set when jumping from Year tape, keeps Month free-scroll starting at January. */
@@ -294,7 +294,7 @@ export function CrewBoard({
   /** Month picked in the address or from the Year view (null: follow today). */
   const [monthCursor, setMonthCursor] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  /** Phones: Role / Site / Add employee folded away behind a Filters button. */
+  /** Phones: Role and Add employee folded away behind a Filters button. */
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedRotationId, setSelectedRotationId] = useState<string | null>(null);
@@ -326,8 +326,8 @@ export function CrewBoard({
     id: string;
     name: string;
   } | null>(null);
-  /** Employees list: active people first (default), or inactive first. */
-  const [employeeSort, setEmployeeSort] = useState<"active-first" | "inactive-first">("active-first");
+  /** Employees list hides inactive people until this is checked. */
+  const [showInactiveEmployees, setShowInactiveEmployees] = useState(false);
   const [employeeEditDraft, setEmployeeEditDraft] = useState({
     name: "",
     role: "",
@@ -406,7 +406,7 @@ export function CrewBoard({
         setMonthCursor(monthIso);
         setMonthScrollTo(monthIso);
       } else {
-        // Year switch dropped a foreign month — open Jan (future) / today (current).
+        // Year switch dropped a foreign month  -  open Jan (future) / today (current).
         setMonthCursor(null);
         setMonthScrollTo(null);
       }
@@ -594,7 +594,7 @@ export function CrewBoard({
   );
 
   // Trial page: one-time 2027 starter when that year is still empty.
-  // Save outside the setState updater — localStorage sync notifies CrewSyncStatus,
+  // Save outside the setState updater  -  localStorage sync notifies CrewSyncStatus,
   // and updating that during a setState updater trips React's render warning.
   useEffect(() => {
     if (boardView !== "planning") return;
@@ -684,7 +684,7 @@ export function CrewBoard({
   }, []);
 
   // Keep rotation book in sync when roster people/stints change.
-  // Bail out without save when nothing meaningful changed — avoids a
+  // Bail out without save when nothing meaningful changed  -  avoids a
   // sync announce → reload → merge → save loop that keeps re-rendering locally.
   useEffect(() => {
     if (!hydrated) return;
@@ -710,7 +710,7 @@ export function CrewBoard({
     () => overview.rows.filter((row) => row.person.active !== false),
     [overview.rows],
   );
-  // Reminders always follow wall-clock today — not the year in the nav (browsing 2027
+  // Reminders always follow wall-clock today  -  not the year in the nav (browsing 2027
   // must not invent a Dec 28–Jan 3 week of last-season accommodation nags).
   const reminderRows = useMemo(
     () => crewOverview(today, opsBook, people).rows.filter((row) => row.person.active !== false),
@@ -737,7 +737,7 @@ export function CrewBoard({
     onReminderCountChange?.(reminderCount);
   }, [onReminderCountChange, reminderCount]);
 
-  const includeInactive = boardView === "employees";
+  const includeInactive = boardView === "employees" && showInactiveEmployees;
   const workingRows = useMemo(
     () => (includeInactive ? overview.rows : activeOverviewRows),
     [activeOverviewRows, includeInactive, overview.rows],
@@ -883,7 +883,6 @@ export function CrewBoard({
       .filter((row) => {
         const roles = row.person.roles?.length ? row.person.roles : [row.person.role];
         if (role && !roles.includes(role)) return false;
-        if (site && row.site !== site) return false;
         if (
           needle &&
           !row.person.name.toLowerCase().includes(needle) &&
@@ -907,12 +906,7 @@ export function CrewBoard({
           return 5;
         };
         if (boardView === "employees") {
-          const aInactive = a.person.active === false ? 1 : 0;
-          const bInactive = b.person.active === false ? 1 : 0;
-          const inactiveOrder =
-            employeeSort === "inactive-first" ? bInactive - aInactive : aInactive - bInactive;
           return (
-            inactiveOrder ||
             roleRank(a.person.role) - roleRank(b.person.role) ||
             a.person.name.localeCompare(b.person.name)
           );
@@ -923,16 +917,15 @@ export function CrewBoard({
           a.person.name.localeCompare(b.person.name)
         );
       });
-  }, [boardView, employeeSort, query, role, site, workingRows]);
+  }, [boardView, query, role, workingRows]);
 
   const calendarRows = useMemo(() => {
-    // Month / Year: same Search + Role + Site filters. Include inactive so they
+    // Month / Year: same Search + Role filters. Include inactive so they
     // land under the calendar “See more” section (active stay in the main list).
     const needle = query.trim().toLowerCase();
     const source = overview.rows.filter((row) => {
       const roles = row.person.roles?.length ? row.person.roles : [row.person.role];
       if (role && !roles.includes(role)) return false;
-      if (site && row.site !== site) return false;
       if (
         needle &&
         !row.person.name.toLowerCase().includes(needle) &&
@@ -953,7 +946,7 @@ export function CrewBoard({
       }
     }
     return out;
-  }, [overview.rows, query, role, scheduleView, site]);
+  }, [overview.rows, query, role, scheduleView]);
 
   const hiddenPeople = useMemo(() => {
     const byId = new Map(overview.rows.map((row) => [row.person.id, row.person]));
@@ -1037,13 +1030,13 @@ export function CrewBoard({
           <div className="flex flex-wrap items-end gap-2 border-b border-border px-2 py-2 sm:gap-3 sm:px-4 sm:py-3">
             <label className="grid min-w-0 flex-1 gap-1 text-sm text-muted-foreground sm:flex-none">
               <span className="hidden sm:inline">Search</span>
-              <input
+              <SearchBox
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={setQuery}
                 placeholder="Search name or role"
-                aria-label="Search"
-                type="search"
-                className="h-10 w-full rounded-lg border border-input bg-card px-2 text-sm text-foreground sm:h-9 sm:w-44"
+                ariaLabel="Search"
+                boxClassName="sm:w-44"
+                className="h-10 rounded-lg border border-input bg-card px-2 text-sm text-foreground sm:h-9"
               />
             </label>
             <>
@@ -1053,13 +1046,13 @@ export function CrewBoard({
                 aria-expanded={filtersOpen}
                 className={cn(
                   "flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium sm:hidden",
-                  filtersOpen || role || site
+                  filtersOpen || role
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-input bg-card text-foreground",
                 )}
               >
                 <SlidersHorizontal className="size-4" />
-                Filters{role || site ? ` · ${[role, site].filter(Boolean).length}` : ""}
+                Filters{role ? " · 1" : ""}
               </button>
               <label
                 className={cn(
@@ -1081,44 +1074,20 @@ export function CrewBoard({
                   ))}
                 </select>
               </label>
-              <label
-                className={cn(
-                  "gap-1 text-sm text-muted-foreground sm:grid",
-                  filtersOpen ? "grid flex-1" : "hidden",
-                )}
-              >
-                <span>Site</span>
-                <select
-                  value={site}
-                  onChange={(event) => setSite(event.target.value)}
-                  className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground"
-                >
-                  <option value="">All sites</option>
-                  {sitesBook.sites.map((entry) => (
-                    <option key={entry.code} value={entry.code}>
-                      {entry.code}
-                    </option>
-                  ))}
-                </select>
-              </label>
               {boardView === "employees" ? (
                 <label
                   className={cn(
-                    "gap-1 text-sm text-muted-foreground sm:grid",
-                    filtersOpen ? "grid flex-1" : "hidden",
+                    "mb-0.5 flex h-9 items-center gap-2 text-sm font-medium text-foreground",
+                    filtersOpen ? "flex" : "hidden sm:flex",
                   )}
                 >
-                  <span>Sort</span>
-                  <select
-                    value={employeeSort}
-                    onChange={(event) =>
-                      setEmployeeSort(event.target.value as "active-first" | "inactive-first")
-                    }
-                    className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground"
-                  >
-                    <option value="active-first">Active first</option>
-                    <option value="inactive-first">Inactive first</option>
-                  </select>
+                  <input
+                    type="checkbox"
+                    checked={showInactiveEmployees}
+                    onChange={(event) => setShowInactiveEmployees(event.target.checked)}
+                    className="size-4 rounded border-input"
+                  />
+                  Show inactive employees
                 </label>
               ) : null}
               <div

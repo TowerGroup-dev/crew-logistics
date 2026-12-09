@@ -127,7 +127,7 @@ export function CrewTestLogReport() {
           <RefreshCw className="size-4" /> Refresh
         </button>
         <Link href="/?test=1" className="inline-flex h-9 items-center rounded-lg bg-[#1b2433] px-3 text-sm font-semibold text-white">
-          Open Test Mode
+          Test Mode
         </Link>
       </div>
 
@@ -152,6 +152,7 @@ export function CrewTestLogReport() {
                     {place} · {f.tester} · {new Date(f.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                   </p>
                   <p className="mt-1 whitespace-pre-wrap text-sm">{f.text}</p>
+                  {f.image ? <img src={f.image} alt="" className="mt-2 max-h-48 rounded-md border border-border" /> : null}
                 </li>
               );
             })}

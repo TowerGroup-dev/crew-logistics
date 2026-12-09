@@ -977,7 +977,7 @@ export function resolvePlannedOut(person: CrewPerson, plannedIn: string) {
 
 /**
  * Exclusive Out for a stint. Open (null) stays end the day after that stay’s
- * season end — never forever, so a null OUT in 2026 cannot paint all of 2027.
+ * season end  -  never forever, so a null OUT in 2026 cannot paint all of 2027.
  * App / typed OUT in a later year is kept so planning-year placements show.
  */
 export function exclusiveOutForStint(

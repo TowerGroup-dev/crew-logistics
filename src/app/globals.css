@@ -137,28 +137,45 @@
   body {
     @apply bg-background text-foreground font-sans text-sm antialiased;
   }
-  /* Month board: one pane, date header + boxes; horizontal bar at the bottom. */
-  .crew-days-h-scroll {
-    scrollbar-gutter: stable;
-    scrollbar-width: auto;
-    scrollbar-color: rgb(0 0 0 / 0.35) rgb(0 0 0 / 0.06);
+  /* Month board: the date strip scrolls with the days, but it must not paint its own bar.
+     That bar sat on top of the crew rows and stole the scroll. */
+  .crew-days-head {
+    overflow: hidden;
+    scrollbar-width: none;
   }
-  .crew-days-h-scroll::-webkit-scrollbar {
+  .crew-days-head::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  /* Crew list scrolls up and down only. No sideways bar on the rows. */
+  .crew-days-body {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(0 0 0 / 0.35) transparent;
+  }
+  .crew-days-body::-webkit-scrollbar {
     width: 0.65rem;
-    height: 0.75rem;
+    height: 0;
   }
-  .crew-days-h-scroll::-webkit-scrollbar-track {
-    background: rgb(0 0 0 / 0.06);
-  }
-  .crew-days-h-scroll::-webkit-scrollbar-thumb {
+  .crew-days-body::-webkit-scrollbar-thumb {
     background: rgb(0 0 0 / 0.35);
     border-radius: 999px;
   }
-  .crew-days-h-scroll::-webkit-scrollbar-thumb:hover {
-    background: rgb(0 0 0 / 0.5);
+  /* Left-right bar is its own strip under the days, so it cannot sit on the rows. */
+  .crew-days-xbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(0 0 0 / 0.45) rgb(0 0 0 / 0.08);
   }
-  .crew-days-h-scroll::-webkit-scrollbar-corner {
-    background: rgb(0 0 0 / 0.06);
+  .crew-days-xbar::-webkit-scrollbar {
+    height: 0.75rem;
+    width: 0;
+  }
+  .crew-days-xbar::-webkit-scrollbar-track {
+    background: rgb(0 0 0 / 0.08);
+  }
+  .crew-days-xbar::-webkit-scrollbar-thumb {
+    background: rgb(0 0 0 / 0.45);
+    border-radius: 999px;
   }
   .crew-names-scroll {
     scrollbar-width: none;
@@ -169,7 +186,8 @@
   }
   @media print {
     .crew-calendar-pane,
-    .crew-calendar-pane .crew-days-h-scroll,
+    .crew-calendar-pane .crew-days-body,
+    .crew-calendar-pane .crew-days-xbar,
     .crew-calendar-pane .crew-names-scroll {
       height: auto !important;
       max-height: none !important;

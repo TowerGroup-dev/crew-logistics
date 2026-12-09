@@ -688,7 +688,7 @@ export function extendRotationOut(book: RotationBook, rotationId: string, newOut
 
 /**
  * Move planned IN later/earlier; OUT stays put (stay shortens/lengthens at the front).
- * Same booking: travel dates stay put — only Confirm arrival shifts the journey.
+ * Same booking: travel dates stay put  -  only Confirm arrival shifts the journey.
  */
 export function moveRotationIn(book: RotationBook, rotationId: string, newIn: string): RotationBook {
   const rotation = book.rotations.find((row) => row.id === rotationId);
@@ -822,7 +822,7 @@ export function latestRotationForPerson(book: RotationBook, personId: string) {
 
 export type RotationReadiness = {
   travelOutbound: boolean;
-  /** True only when return travel is actually booked/confirmed — never faked. */
+  /** True only when return travel is actually booked/confirmed  -  never faked. */
   travelReturn: boolean;
   /** Return booking is expected now (≈4 weeks in or leave soon). */
   returnDue: boolean;
@@ -856,7 +856,7 @@ export function evaluateReadiness(
   const returnDue = day >= thresholds.returnBookDay || left <= thresholds.planDays;
 
   // Booked = confirmed, or real booking details on file (same rule as the Travel tab).
-  // Never mark return "Booked" just because it is not due yet — that lied on Overview.
+  // Never mark return "Booked" just because it is not due yet  -  that lied on Overview.
   const travelOutbound = rotation.outbound.confirmed || travelIsBooked(rotation.outbound);
   const travelReturn = rotation.returnTravel.confirmed || travelIsBooked(rotation.returnTravel);
   const stay = rotation.stay.confirmed;
@@ -919,7 +919,7 @@ export function buildKatrinaChecklist(
     const day = rotationDayNumber(rotation, asOf);
     const left = daysLeftOnRotation(rotation, asOf);
     const endInclusive = addDays(rotation.plannedOut, -1);
-    // Pre–Oct 15 stays: assumed booked and done — skip entirely.
+    // Pre–Oct 15 stays: assumed booked and done  -  skip entirely.
     if (rotation.plannedIn < ASSUMED_BOOKED_BEFORE) continue;
     const bookBy = addDays(rotation.plannedIn, -BOOK_BEFORE_ARRIVAL_DAYS);
     const activeOrSoon =

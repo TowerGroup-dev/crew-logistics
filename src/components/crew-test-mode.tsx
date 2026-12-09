@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { FlaskConical, LogOut, RotateCcw } from "lucide-react";
 import {
@@ -14,12 +15,11 @@ import {
   TEST_EMAIL_EVENT,
   type TestEmail,
 } from "@/lib/crew-test-mode";
-import { flushTestLog, feedbackFacts, logPageView, logTest, startTestLog } from "@/lib/crew-test-log";
-import { pageLabel } from "@/lib/crew-test-feedback";
+import { flushTestLog, logPageView, logTest, startTestLog } from "@/lib/crew-test-log";
 import { startSandboxTelemetry } from "@/lib/sandbox-client";
 import { CrewConfirmDialog } from "@/components/crew-confirm-dialog";
 
-/** Amber bar across the top. A note stays on this bar and names the page. */
+/** Slim amber bar. The note is a separate card. */
 export function CrewTestMode() {
   const [on, setOn] = useState(false);
   const [admitted, setAdmitted] = useState(false);
@@ -93,8 +93,8 @@ function TestModeBar({
 
   return (
     <>
-      <div data-crew-test-chrome="" className="sticky top-0 z-[60] border-b border-amber-300 bg-amber-100 text-amber-950">
-        <div className="mx-auto flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-sm sm:px-8 xl:px-10" style={{ maxWidth: "var(--app-shell-max)" }}>
+      <div data-crew-test-chrome="" className="sticky top-0 z-[60] w-full border-b border-amber-300 bg-amber-100 text-amber-950">
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 text-sm sm:px-8">
           <FlaskConical className="size-4 shrink-0" />
           <p className="min-w-0 flex-1">
             <b>Test Mode.</b> Nothing you change is saved.
@@ -102,19 +102,18 @@ function TestModeBar({
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-white/70 px-2.5 py-1 text-xs font-semibold hover:bg-white"
+            className="inline-flex items-center gap-1.5 rounded-[8px] border border-amber-400 bg-white/70 px-2.5 py-1 text-xs font-semibold hover:bg-white"
           >
             <RotateCcw className="size-3.5" /> Reset test
           </button>
           <button
             type="button"
             onClick={onLeave}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold hover:bg-amber-200"
+            className="inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-xs font-semibold hover:bg-amber-200"
           >
             <LogOut className="size-3.5" /> Leave Test Mode
           </button>
         </div>
-        <PageNote />
       </div>
       {leaving ? <LeaveDialog onStay={onStay} /> : null}
       {confirmReset ? (
@@ -122,6 +121,7 @@ function TestModeBar({
           title="Reset test?"
           message="Start again from the real schedule. Your test changes will be cleared. Comments already sent stay in the feedback log."
           confirmLabel="Reset test"
+          danger={false}
           onCancel={onCancelReset}
           onConfirm={() => {
             onCancelReset();
@@ -133,65 +133,19 @@ function TestModeBar({
   );
 }
 
-function PageNote() {
-  const pathname = usePathname();
-  const page = pageLabel(pathname || "/");
-  const [text, setText] = useState("");
-  const [sent, setSent] = useState(false);
-
-  return (
-    <form
-      className="mx-auto flex w-full flex-wrap items-center gap-2 border-t border-amber-300 px-3 py-1.5 sm:px-8 xl:px-10"
-      style={{ maxWidth: "var(--app-shell-max)" }}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const saying = text.trim();
-        if (!saying) return;
-        const path = window.location.pathname;
-        logTest({
-          t: "feedback",
-          path,
-          kind: "note",
-          area: pageLabel(path),
-          text: saying.slice(0, 2000),
-          ...feedbackFacts(path),
-        });
-        flushTestLog();
-        setText("");
-        setSent(true);
-        window.setTimeout(() => setSent(false), 1200);
-      }}
-    >
-      <p className="text-xs font-semibold">Page: {page}</p>
-      <input
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          setSent(false);
-        }}
-        placeholder="What you are saying"
-        className="h-8 min-w-48 flex-1 rounded-md border border-amber-400 bg-white px-2 text-sm text-[#1b2433]"
-      />
-      <button type="submit" disabled={!text.trim()} className="h-8 rounded-md bg-[#1b2433] px-3 text-xs font-semibold text-white disabled:opacity-40">
-        {sent ? "Saved" : "Send"}
-      </button>
-    </form>
-  );
-}
-
 function LeaveDialog({ onStay }: { onStay: () => void }) {
   return (
     <div data-crew-test-chrome="" className="fixed inset-0 z-[90] flex items-end justify-center bg-black/30 p-3 sm:items-center" onMouseDown={onStay}>
       <div
         role="dialog"
         aria-label="Leave Test Mode"
-        className="w-full max-w-md rounded-2xl bg-card p-5 shadow-2xl"
+        className="w-full max-w-md rounded-[16px] border border-[#e6ebf2] bg-white p-6 font-sans text-[#1b2433] shadow-[0_16px_40px_rgba(15,23,42,0.12)]"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <p className="text-lg font-semibold">Leave Test Mode</p>
         <p className="mt-1 text-sm text-muted-foreground">You return to the live schedule. Notes you already sent stay saved.</p>
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={onStay} className="h-10 rounded-lg px-3 text-sm font-medium hover:bg-muted">
+          <button type="button" onClick={onStay} className="h-10 rounded-[8px] px-3 text-sm font-medium hover:bg-muted">
             Keep testing
           </button>
           <button
@@ -200,7 +154,7 @@ function LeaveDialog({ onStay }: { onStay: () => void }) {
               flushTestLog(true);
               leaveTestMode();
             }}
-            className="h-10 rounded-lg bg-[#1b2433] px-4 text-sm font-semibold text-white"
+            className="h-10 rounded-[8px] bg-[#1b2433] px-4 text-sm font-semibold text-white"
           >
             Leave
           </button>
@@ -214,37 +168,41 @@ function TestStartDialog({ onCancel, onStart }: { onCancel: () => void; onStart:
   const [name, setName] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const ready = name.trim().length >= 2 && confirmed;
-  return (
-    <div data-crew-test-chrome="" className="fixed inset-0 z-[100] flex items-center justify-center bg-[#eef3f8] p-6">
+  return createPortal(
+    <div data-crew-test-chrome="" className="fixed inset-0 z-[200] flex items-center justify-center bg-[#eef3f8] p-6">
       <form
         role="dialog"
         aria-label="Test Mode"
-        className="w-full max-w-md rounded-2xl bg-card p-5 shadow-2xl"
+        className="w-full max-w-md rounded-[16px] border border-[#e6ebf2] bg-white p-6 font-sans shadow-[0_24px_60px_rgba(15,23,42,0.12)]"
         onSubmit={(event) => {
           event.preventDefault();
           if (!ready) return;
           onStart(name.trim());
         }}
       >
-        <p className="text-lg font-semibold">Test Mode</p>
-        <p className="mt-1 text-sm text-muted-foreground">Type your name, confirm, then start.</p>
-        <label className="mt-4 grid gap-1 text-sm">
-          <span className="font-medium">Your name</span>
-          <input autoFocus value={name} onChange={(event) => setName(event.target.value)} className="h-10 rounded-lg border border-input px-3" />
+        <div className="flex items-center gap-2">
+          <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full border border-[#1b2433]/30 text-[12px] font-medium leading-none text-[#1b2433]">i</span>
+          <p className="text-lg font-semibold text-[#1b2433]">Test Mode</p>
+        </div>
+        <p className="mt-2 text-sm leading-snug text-[#5d6b80]">Nothing you change is saved. Type your name, confirm, then start.</p>
+        <label className="mt-4 grid gap-1 text-sm text-[#1b2433]">
+          <span className="font-medium">Name</span>
+          <input autoFocus value={name} onChange={(event) => setName(event.target.value)} className="h-10 rounded-[8px] border border-[#d7e0ec] bg-white px-3 text-[#1b2433] outline-none" />
         </label>
-        <label className="mt-4 flex items-start gap-2 text-sm">
+        <label className="mt-4 flex items-start gap-2 text-sm text-[#1b2433]">
           <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1" />
-          <span>I confirm I am starting this test. Changes are not saved and emails are not sent.</span>
+          <span>I confirm I am starting this test. This is a sandbox and nothing done affects live.</span>
         </label>
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={onCancel} className="h-10 rounded-lg px-3 text-sm font-medium hover:bg-muted">
+          <button type="button" onClick={onCancel} className="h-10 rounded-[8px] px-3 text-sm font-medium text-[#1b2433] hover:bg-[#f4f6f9]">
             Cancel
           </button>
-          <button type="submit" disabled={!ready} className="h-10 rounded-lg bg-[#1b2433] px-4 text-sm font-semibold text-white disabled:opacity-40">
-            Start testing
+          <button type="submit" disabled={!ready} className="h-10 rounded-[8px] bg-[#1b2433] px-4 text-sm font-semibold text-white disabled:bg-[#e6ebf2] disabled:text-[#8b97a8]">
+            Start User Acceptance Testing
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

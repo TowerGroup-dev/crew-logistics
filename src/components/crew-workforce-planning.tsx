@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { addDays, formatMedium } from "@/lib/dates";
 import { CrewConfirmDialog } from "@/components/crew-confirm-dialog";
+import { SearchBox } from "@/components/search-box";
 import {
   ColumnHeadLabel,
   MonthLabel,
@@ -598,10 +599,9 @@ export function CrewWorkforcePlanningPanel({
         <div className="flex flex-wrap items-end gap-2 border-t border-border pt-4 sm:gap-3">
           <label className="grid min-w-[10rem] flex-1 gap-1 text-xs text-muted-foreground sm:max-w-xs">
             Project
-            <input
-              type="search"
+            <SearchBox
               value={filterQuery}
-              onChange={(event) => setFilterQuery(event.target.value)}
+              onChange={setFilterQuery}
               placeholder="Name or location"
               className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground"
             />
@@ -1442,16 +1442,15 @@ function PersonPicker({
         <p className="mb-1.5 truncate text-xs font-semibold">
           {replacing ? `Swap ${replacing.name} for…` : `Add to ${project.name}`}
         </p>
-        <input
+        <SearchBox
           autoFocus
-          type="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={setQuery}
           onKeyDown={(event) => {
             if (event.key === "Enter" && list[0]) onPick(list[0].person);
           }}
           placeholder="Type a name or role"
-          className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm"
+          className="h-8 rounded-md border border-input bg-card px-2 text-sm"
         />
       </div>
       <ul className="max-h-72 overflow-y-auto py-1">
@@ -1706,7 +1705,7 @@ function ProjectSheet({
             </p>
             {draft.phases.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-                No dates yet — add a date range above when you know them.
+                No dates yet  -  add a date range above when you know them.
               </p>
             ) : (
               <ul className="space-y-2">
@@ -1823,12 +1822,11 @@ function ProjectSheet({
               <p className="text-xs text-emerald-800">All {peakCrew} spots named. Remove someone to change the crew.</p>
             ) : (
             <div className="rounded-lg border border-border">
-              <input
-                type="search"
+              <SearchBox
                 value={crewQuery}
-                onChange={(event) => setCrewQuery(event.target.value)}
+                onChange={setCrewQuery}
                 placeholder="Add a person: type a name or role"
-                className="h-9 w-full rounded-t-lg border-b border-border bg-card px-3 text-sm"
+                className="h-9 rounded-t-lg border-b border-border bg-card px-3 text-sm"
               />
               <p className="px-3 pt-2 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
                 {draft.site.trim() ? `Most often at ${draft.site.trim()} first` : "Most often on site first"}

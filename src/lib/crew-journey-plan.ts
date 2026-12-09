@@ -49,7 +49,7 @@ function daysInclusive(from: string, to: string) {
 
 /**
  * Build flight legs + grey travel days from the user's route and painted dates.
- * Does not invent hubs — only uses airports the user entered.
+ * Does not invent hubs  -  only uses airports the user entered.
  */
 export function buildJourneyPlan(input: {
   airports: string[];

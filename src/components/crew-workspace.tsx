@@ -38,7 +38,7 @@ export function CrewWorkspace() {
   const pathname = usePathname();
   const router = useRouter();
   const routeView = viewFromPath(pathname);
-  // Instant Month/Year/List (and Calendar) switches — do not wait on the router.
+  // Instant Month/Year/List (and Calendar) switches  -  do not wait on the router.
   const [pendingView, setPendingView] = useState<CrewBoardView | null>(null);
   const view = pendingView ?? routeView;
   const [remindersOpen, setRemindersOpen] = useState(false);

@@ -15,7 +15,7 @@ export type TestLogEvent =
   | { t: "request"; path: string; url: string; method: string; status: number; ms: number }
   | { t: "email"; path: string; kind: string; subject: string }
   /** What the tester wrote about a spot on the page (Search, a button) or the whole test. */
-  | { t: "feedback"; path: string; kind: FeedbackKind; text: string; area?: string; device?: string; speedMs?: number | null }
+  | { t: "feedback"; path: string; kind: FeedbackKind; text: string; area?: string; device?: string; speedMs?: number | null; image?: string }
   | { t: "ping" }
 
 export type FeedbackKind = "works" | "problem" | "suggestion" | "overall" | "note";

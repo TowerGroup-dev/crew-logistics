@@ -129,7 +129,7 @@ describe("crew-roster rotation plans", () => {
     const back = setStayTentative(placed, "p1", "2027-10-01", { through: "2027-10-03" });
     expect(back.rotationPlans.p1?.[0]?.from).toBe("2027-10-01");
     expect(back.rotationPlans.p1?.[0]?.tentativeThrough).toBe("2027-10-03");
-    // Before Arrival (Sep 29) through after Arrival (Oct 3) — Arrival stays put.
+    // Before Arrival (Sep 29) through after Arrival (Oct 3)  -  Arrival stays put.
     const both = setStayTentative(back, "p1", "2027-10-01", {
       start: "2027-09-29",
       through: "2027-10-03",

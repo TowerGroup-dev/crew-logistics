@@ -284,7 +284,7 @@ export function CrewYearTape({
                             ) : null}
                           </div>
                           <div className="relative h-14 border-l border-border bg-[linear-gradient(to_right,transparent_0,transparent_calc(100%/12-1px),rgba(0,0,0,0.06)_calc(100%/12-1px),rgba(0,0,0,0.06)_calc(100%/12))] bg-size-[calc(100%/12)_100%]">
-                            {/* Month rules under the bars — always visible, never punch white holes in stays. */}
+                            {/* Month rules under the bars  -  always visible, never punch white holes in stays. */}
                             <div
                               aria-hidden
                               className="pointer-events-none absolute inset-0 z-[5] grid grid-cols-12"
@@ -299,7 +299,7 @@ export function CrewYearTape({
                                 />
                               ))}
                             </div>
-                            {/* Hit targets above — no borders (rules live underneath). */}
+                            {/* Hit targets above  -  no borders (rules live underneath). */}
                             <div className="absolute inset-0 z-20 grid grid-cols-12">
                               {MONTHS.map((month, index) => (
                                 <button

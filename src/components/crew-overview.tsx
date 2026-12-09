@@ -39,6 +39,7 @@ import {
 } from "@/lib/crew-checklist-done";
 import { formatShort, parseISODate, todayInZone } from "@/lib/dates";
 import { cn } from "@/lib/cn";
+import { SearchBox } from "@/components/search-box";
 
 function emptyDoneSafe() {
   if (typeof window === "undefined") return emptyChecklistDone();
@@ -290,7 +291,7 @@ export function CrewOverview({
 
   const hasOnSite = data.onSite.length > 0;
 
-  // Future year: keep Overview quiet — place stays on Calendar first.
+  // Future year: keep Overview quiet  -  place stays on Calendar first.
   if (planning) {
     return (
       <div className="space-y-6">
@@ -779,17 +780,9 @@ function OnSiteTable({
   emptyLabel?: string;
 }) {
   const [query, setQuery] = useState("");
-  const [site, setSite] = useState("");
   const [role, setRole] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const sites = useMemo(
-    () =>
-      [...new Set(rows.map((row) => row.site).filter((value): value is string => Boolean(value)))].sort((a, b) =>
-        a.localeCompare(b),
-      ),
-    [rows],
-  );
   const roles = useMemo(
     () => [...new Set(rows.map((row) => row.role).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     [rows],
@@ -798,7 +791,6 @@ function OnSiteTable({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((row) => {
-      if (site && row.site !== site) return false;
       if (role && row.role !== role) return false;
       if (!q) return true;
       return (
@@ -807,7 +799,7 @@ function OnSiteTable({
         (row.site || "").toLowerCase().includes(q)
       );
     });
-  }, [query, role, rows, site]);
+  }, [query, role, rows]);
 
   if (!rows.length) return <p className="px-4 py-7 text-sm text-muted-foreground">{emptyLabel}</p>;
 
@@ -819,13 +811,13 @@ function OnSiteTable({
       <div className="flex flex-wrap items-end gap-2 border-b border-border px-2 py-2 sm:gap-3 sm:px-4 sm:py-3">
         <label className="grid min-w-0 flex-1 gap-1 text-sm text-muted-foreground sm:flex-none">
           <span className="hidden sm:inline">Search</span>
-          <input
+          <SearchBox
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
             placeholder="Search name or role"
-            aria-label="Search"
-            type="search"
-            className="h-10 w-full rounded-lg border border-input bg-card px-2 text-sm text-foreground sm:h-9 sm:w-44"
+            ariaLabel="Search"
+            boxClassName="sm:w-44"
+            className="h-10 rounded-lg border border-input bg-card px-2 text-sm text-foreground sm:h-9"
           />
         </label>
         <button
@@ -834,13 +826,13 @@ function OnSiteTable({
           aria-expanded={filtersOpen}
           className={cn(
             "flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium sm:hidden",
-            filtersOpen || role || site
+            filtersOpen || role
               ? "border-primary bg-primary/10 text-primary"
               : "border-input bg-card text-foreground",
           )}
         >
           <SlidersHorizontal className="size-4" />
-          Filters{role || site ? ` · ${[role, site].filter(Boolean).length}` : ""}
+          Filters{role ? " · 1" : ""}
         </button>
         <label
           className={cn(
@@ -858,26 +850,6 @@ function OnSiteTable({
             {roles.map((name) => (
               <option key={name} value={name}>
                 {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label
-          className={cn(
-            "gap-1 text-sm text-muted-foreground sm:grid",
-            filtersOpen ? "grid flex-1" : "hidden",
-          )}
-        >
-          <span>Site</span>
-          <select
-            value={site}
-            onChange={(event) => setSite(event.target.value)}
-            className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground"
-          >
-            <option value="">All sites</option>
-            {sites.map((code) => (
-              <option key={code} value={code}>
-                {code}
               </option>
             ))}
           </select>

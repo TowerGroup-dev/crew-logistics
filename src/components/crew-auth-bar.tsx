@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, FlaskConical } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 export function CrewAuthBar() {
@@ -51,12 +51,23 @@ export function CrewAuthBar() {
       {open ? (
         <div
           role="menu"
-          className="absolute top-full right-0 z-50 mt-1.5 min-w-[10rem] overflow-hidden rounded-xl border border-border bg-card py-1 shadow-lg"
+          className="absolute top-full right-0 z-50 mt-1.5 min-w-[11rem] overflow-hidden rounded-xl border border-border bg-card py-1 shadow-lg"
         >
+          <a
+            href="/?test=1"
+            target="_blank"
+            rel="noopener"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-amber-600 hover:bg-amber-50"
+          >
+            <FlaskConical className="size-4 shrink-0" aria-hidden />
+            Test Mode
+          </a>
           <a
             href="/api/auth/logout"
             role="menuitem"
-            className="block px-3 py-2 text-sm text-foreground hover:bg-muted/70"
+            className="flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-muted/70"
           >
             Sign out
           </a>

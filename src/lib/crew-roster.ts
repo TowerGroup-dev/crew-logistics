@@ -102,7 +102,7 @@ export type RosterRotationPlan = {
   /** First start date, kept when the IN is dragged, so bookings and notes stay attached. */
   idFrom?: string;
   /**
-   * Planned arrival — shaded window on the calendar until Confirm locks Arrival.
+   * Planned arrival  -  shaded window on the calendar until Confirm locks Arrival.
    * May start before `from` (e.g. Sep 29 when Arrival is Oct 1) without moving IN.
    */
   tentative?: boolean;
@@ -498,7 +498,7 @@ export function readRoster(value: unknown): CrewRosterBook {
     for (const [key, value] of Object.entries(raw.stintTentativeOverrides)) {
       if (typeof value === "boolean") stintTentativeOverrides[key] = value;
       else if (typeof value === "string") {
-        // Keep "start|through" intact — slicing to 10 chars dropped the through day.
+        // Keep "start|through" intact  -  slicing to 10 chars dropped the through day.
         if (value.includes("|")) {
           const [start, through] = value.split("|");
           if (start && start.length >= 10 && through && through.length >= 10) {
@@ -1293,7 +1293,7 @@ export function confirmStayArrival(
 
 /**
  * Mark or clear a preliminary (tentative) arrival window on a stay.
- * Window is inclusive `start`…`through` — may begin up to PLANNED_ARRIVAL_LEAD_DAYS
+ * Window is inclusive `start`…`through`  -  may begin up to PLANNED_ARRIVAL_LEAD_DAYS
  * before Arrival, and may run into the stay. Does not move IN (Confirm does).
  * App plans store the flag on the plan; sheet stays use an override.
  */
@@ -1312,7 +1312,7 @@ export function setStayTentative(
     if (tentative.through) through = tentative.through.slice(0, 10);
     if (tentative.start) start = tentative.start.slice(0, 10);
   }
-  // Shade only — never move Arrival. Window may start before Arrival (lead days).
+  // Shade only  -  never move Arrival. Window may start before Arrival (lead days).
   if (through < start) through = start;
   const nextRoster = roster;
   const plans = nextRoster.rotationPlans?.[personId] ?? [];

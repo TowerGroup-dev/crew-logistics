@@ -99,7 +99,7 @@ export function CrewRotationDrawer({
 
   const readiness = useMemo(() => evaluateReadiness(draft, asOf), [asOf, draft]);
   // Days left / progress follow the real calendar day, not board asOf (which can be
-  // Jan 1 / Dec 31 when browsing another year — that made Dec 18 look “ago” early).
+  // Jan 1 / Dec 31 when browsing another year  -  that made Dec 18 look “ago” early).
   const clockToday = todayInZone();
   const outInclusive = inclusiveOut(draft);
   const day = rotationDayNumber(draft, clockToday);
@@ -520,10 +520,10 @@ export function CrewRotationDrawer({
   );
 }
 
-/** Section focus (Journey, Stay, Happening) — darker so they read as headings. */
+/** Section focus (Journey, Stay, Happening)  -  darker so they read as headings. */
 const sectionTitleClass =
   "text-[13px] font-medium tracking-[0.14em] text-slate-950 uppercase";
-/** Field labels under a section — quieter so values carry the focus. */
+/** Field labels under a section  -  quieter so values carry the focus. */
 const fieldLabelClass =
   "text-[11px] font-medium tracking-[0.1em] text-muted-foreground uppercase";
 

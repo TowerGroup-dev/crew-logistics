@@ -53,7 +53,7 @@ export type WeekStoryLine = {
 function whenPhrase(iso: string, asOf: string) {
   if (iso === asOf) return "today";
   if (iso === addDays(asOf, 1)) return "tomorrow";
-  // Overview stays in the working year — day + month is enough.
+  // Overview stays in the working year  -  day + month is enough.
   return formatShort(iso);
 }
 
@@ -62,10 +62,10 @@ function stintForRotation(row: CrewSnapshot | undefined, rotation: CrewRotation)
   const stints = row?.person.stints || [];
   const exact = stints.find((stint) => stint.from === rotation.plannedIn);
   if (exact) return exact;
-  // IN was dragged — keep the stay that still knows the original start.
+  // IN was dragged  -  keep the stay that still knows the original start.
   const byIdFrom = stints.find((stint) => stint.idFrom === rotation.plannedIn);
   if (byIdFrom) return byIdFrom;
-  // Desk IN date landed mid-stay — still use the covering calendar stay.
+  // Desk IN date landed mid-stay  -  still use the covering calendar stay.
   return (
     stints.find(
       (stint) => stint.from <= rotation.plannedIn && (!stint.out || rotation.plannedIn < stint.out),
@@ -75,7 +75,7 @@ function stintForRotation(row: CrewSnapshot | undefined, rotation: CrewRotation)
 
 /**
  * Live Arrival day for Overview: Month calendar wins.
- * After Wed→Thu planning moves, show Thursday only — never the stale desk IN.
+ * After Wed→Thu planning moves, show Thursday only  -  never the stale desk IN.
  */
 function resolveArriveFromCalendar(
   row: CrewSnapshot | undefined,
@@ -185,7 +185,7 @@ export function buildWeekStory({
   asOf,
   opsBook = {},
   confirmedTentativeIds = new Set<string>(),
-  /** When set (e.g. 2027 planning), ignore last season — Overview is not “open” yet. */
+  /** When set (e.g. 2027 planning), ignore last season  -  Overview is not “open” yet. */
   planningYear = null,
 }: {
   rows: CrewSnapshot[];
@@ -215,7 +215,7 @@ export function buildWeekStory({
     lines.push(line);
   }
 
-  // Rotations: arrive / leave this week — live Month dates only (planning moves replace, not stack).
+  // Rotations: arrive / leave this week  -  live Month dates only (planning moves replace, not stack).
   const arrivalShown = new Set<string>();
   for (const rotation of book.rotations) {
     if (!names.has(rotation.personId)) continue;
@@ -272,7 +272,7 @@ export function buildWeekStory({
       }
     }
 
-    // Leave date + site from the Month calendar — never a stale desk POND when the grid says IQA.
+    // Leave date + site from the Month calendar  -  never a stale desk POND when the grid says IQA.
     const leave = resolveLeaveFromCalendar(row, rotation);
     if (
       leave &&
@@ -547,11 +547,11 @@ export function buildOverview({
   opsBook,
   /** Planning year: include arrivals on the season-open day (asOf), not only after it. */
   includeArrivalDay = false,
-  /** When set, strip last-season overdue / on-site spillover — year is not “open” yet. */
+  /** When set, strip last-season overdue / on-site spillover  -  year is not “open” yet. */
   planningYear = null,
   /**
    * Wall-clock “today” for To do due/overdue (defaults to asOf).
-   * Planning years must pass real today — season-open Jan 1 must not make Dec book-bys look late.
+   * Planning years must pass real today  -  season-open Jan 1 must not make Dec book-bys look late.
    */
   clockAsOf = asOf,
 }: {
@@ -682,8 +682,8 @@ export function buildOverview({
     })
     .sort((a, b) => a.outDate.localeCompare(b.outDate));
 
-  // Action list, grouped by when it is due. Pre–Oct 15 stays are assumed done — vanish.
-  // Planning year: only this year’s stays — never last season’s overdue pile.
+  // Action list, grouped by when it is due. Pre–Oct 15 stays are assumed done  -  vanish.
+  // Planning year: only this year’s stays  -  never last season’s overdue pile.
   // Use wall-clock `clock` so Jan 1 planning asOf does not invent “14 days late”.
   const checklist = [
     ...bookingWindowItems(opsBook, book, names, clock),

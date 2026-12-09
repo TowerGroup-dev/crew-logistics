@@ -17,6 +17,7 @@ import { CREW_AVAILABLE_YEARS, CREW_SCHEDULE } from "@/lib/crew-schedule";
 import { loadOpenYear, loadScheduleYears, saveOpenYear } from "@/lib/crew-years";
 import { cn } from "@/lib/cn";
 import { CrewSyncStatus } from "@/components/crew-sync-status";
+import { InfoMark, tipFor } from "@/components/crew-test-tips";
 
 /** First-paint year list only (no localStorage) so server HTML matches the client. */
 function defaultScheduleYears() {
@@ -33,7 +34,7 @@ type Section = {
   match: (path: string) => boolean;
   /** Small line under the tab label (trial pages). */
   subtitle?: string;
-  /** Visible trial marker — not Test Mode. */
+  /** Visible trial marker  -  not Test Mode. */
   trial?: boolean;
 };
 
@@ -93,7 +94,7 @@ export function CrewNav({
   onOpenReminders,
   reminderCount = 0,
 }: {
-  /** Optimistic board view — tabs highlight before the router finishes. */
+  /** Optimistic board view  -  tabs highlight before the router finishes. */
   view?: string;
   onNavigateView?: (
     view: "overview" | "month" | "year" | "list" | "employees" | "reports" | "planning" | "settings",
@@ -287,7 +288,10 @@ export function CrewNav({
                       : "border-transparent text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {item.label}
+                  <span className="inline-flex items-center gap-1">
+                    {item.label}
+                    <InfoMark tip={tipFor(item.href)} />
+                  </span>
                 </button>
               );
             })}
@@ -386,17 +390,17 @@ export function CrewNav({
                         );
                       }}
                       className={cn(
-                        "block w-full border-b border-border/70 px-4 py-2.5 text-left text-sm last:border-b-0",
+                        "flex w-full items-center gap-2 border-b border-border/70 px-4 py-2.5 text-left text-sm last:border-b-0",
                         active
                           ? "bg-muted font-medium text-foreground"
                           : "text-foreground hover:bg-muted",
                       )}
                     >
                       {item.label}
+                      <InfoMark tip={tipFor(item.href)} />
                     </button>
                   );
                 })}
-                <TestModeLinks pathname={pathname} onPick={() => setMenuOpen(false)} />
               </div>
             ) : null}
           </div>
@@ -429,15 +433,15 @@ export function CrewNav({
                   goTo(item.href, item.key as "employees" | "reports" | "settings");
                 }}
                 className={cn(
-                  "block w-full border-b border-border/70 px-4 py-3.5 text-left text-base last:border-b-0",
+                  "flex w-full items-center gap-2 border-b border-border/70 px-4 py-3.5 text-left text-base last:border-b-0",
                   active ? "bg-muted font-semibold text-foreground" : "text-foreground active:bg-muted",
                 )}
               >
                 {item.label}
-              </button>
-            );
-          })}
-          <TestModeLinks pathname={pathname} onPick={() => setMoreOpen(false)} large />
+                <InfoMark tip={tipFor(item.href)} />
+            </button>
+          );
+        })}
           <a
             role="menuitem"
             href="/api/auth/logout"
@@ -508,32 +512,6 @@ export function CrewNav({
   );
 }
 
-/**
- * Test Mode is opened in a NEW tab (it starts from a fresh copy of live data, and the page must
- * load with ?test=1 for that). The real tab stays as it was. Tester feedback shows what they said.
- */
-function TestModeLinks({ pathname, onPick, large }: { pathname: string; onPick: () => void; large?: boolean }) {
-  const row = large ? "block border-t border-border px-4 py-3.5 text-base" : "block border-t border-border px-4 py-2.5 text-sm";
-  return (
-    <>
-      <a
-        role="menuitem"
-        href={`${pathname || "/"}?test=1`}
-        target="_blank"
-        rel="noopener"
-        onClick={onPick}
-        className={cn(row, "text-amber-900 hover:bg-amber-50")}
-        title="Opens a new tab with a copy of live data. Changes are not saved and emails are not sent."
-      >
-        Open Test Mode (new tab)
-      </a>
-      <Link role="menuitem" href="/test-log" onClick={onPick} className={cn(row, "text-foreground hover:bg-sky-50")}>
-        Tester feedback
-      </Link>
-    </>
-  );
-}
-
 function NavTab({
   section,
   href,
@@ -569,6 +547,7 @@ function NavTab({
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-1.5 leading-tight">
           {section.label}
+          <InfoMark tip={tipFor(section.href === "/" ? "/" : section.href)} />
           {section.trial ? (
             <span className="rounded border border-amber-300 bg-amber-50 px-1 py-px text-[0.55rem] font-semibold tracking-wide text-amber-950 uppercase">
               Trial

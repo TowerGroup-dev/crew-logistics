@@ -53,7 +53,7 @@ function bookingTouchesStay(booking: FlightBooking, stayFrom: string, stayOutExc
     if (booking.direction === "outbound" && rot === from) return true;
     if (booking.direction === "return" && rot >= from && rot < out) return true;
     if (rot >= windowStart && rot < windowEnd) {
-      // Near the stay, same person — count it when segments also overlap the window.
+      // Near the stay, same person  -  count it when segments also overlap the window.
     }
   }
 

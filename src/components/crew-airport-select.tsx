@@ -55,7 +55,7 @@ export function AirportSelect({
   id?: string;
   ariaLabel?: string;
   suggested?: { code: string; uses?: number; why?: string }[];
-  /** When true, camps (IQA/POND/…) are in the list once — do not also pass them in hubs. */
+  /** When true, camps (IQA/POND/…) are in the list once  -  do not also pass them in hubs. */
   includeCamps?: boolean;
 }) {
   const autoId = useId();
@@ -151,7 +151,7 @@ export function AirportSelect({
         >
           {filtered.length === 0 ? (
             <li className="px-2.5 py-2 text-xs text-muted-foreground">
-              No match — keep typing a code
+              No match  -  keep typing a code
             </li>
           ) : (
             filtered.map((row) => (

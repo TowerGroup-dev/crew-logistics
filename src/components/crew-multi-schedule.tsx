@@ -7,6 +7,7 @@ import { DEFAULT_SITES } from "@/lib/crew-sites";
 import { DEFAULT_ROTATION_DAYS } from "@/lib/crew-roster";
 import { addDays, formatMedium } from "@/lib/dates";
 import { cn } from "@/lib/cn";
+import { SearchBox } from "@/components/search-box";
 
 export type MultiScheduleRow = {
   personId: string;
@@ -111,11 +112,11 @@ export function CrewMultiSchedule({
 
               <label className="mt-2 grid gap-1 text-xs text-muted-foreground">
                 Employee
-                <input
+                <SearchBox
                   value={row.personName || query}
-                  onChange={(event) => {
-                    setRow(index, { personId: "", personName: event.target.value });
-                    setQuery(event.target.value);
+                  onChange={(value) => {
+                    setRow(index, { personId: "", personName: value });
+                    setQuery(value);
                   }}
                   placeholder="Search by name..."
                   className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground"

@@ -16,7 +16,7 @@ import { worksiteFromMark } from "@/lib/crew-sites";
 /** Worksite code (IQA, POND, ...) the person is on that day, or null when off site. */
 export function siteOnDay(person: CrewPerson, iso: string) {
   for (const stint of person.stints || []) {
-    // Open stays use the schedule season end — not the viewed day's year —
+    // Open stays use the schedule season end  -  not the viewed day's year  - 
     // so a null OUT in Nov 2026 cannot paint all of 2027.
     const out = exclusiveOutForStint(stint);
     if (stint.from <= iso && iso < out) {

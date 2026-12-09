@@ -23,7 +23,7 @@ export type PlanningProject = {
   year: number;
   name: string;
   site: string;
-  /** Camp, hub, or place note — shown next to the name. */
+  /** Camp, hub, or place note  -  shown next to the name. */
   location: string;
   workType: PlanningWorkType;
   status: PlanningStatus;

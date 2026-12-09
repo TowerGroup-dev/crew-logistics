@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { SearchBox } from "@/components/search-box";
 import { addDays, formatMedium } from "@/lib/dates";
 import { roleRank, type PersonSiteHistory } from "@/lib/crew-planning-history";
 import { siteOnDay } from "@/lib/crew-site-days";
@@ -312,12 +313,12 @@ export function CrewOverlookPeople({
   return (
     <div className="space-y-3 border-t border-border pt-4">
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <input
-          type="search"
+        <SearchBox
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={setQuery}
           placeholder="Find a person or role"
-          className="h-9 w-56 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground"
+          boxClassName="w-56"
+          className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground"
         />
         {showWorked ? (
           <div className="flex items-center gap-1">
@@ -1386,7 +1387,7 @@ export function OverlookTooltip() {
   const top = typeof window !== "undefined" && below + estHeight > window.innerHeight ? Math.max(8, tip.y - estHeight - 10) : below;
   return (
     <div
-      className="pointer-events-none fixed z-[60] rounded-lg bg-stone-900 px-3 py-2 text-xs leading-[1.15rem] text-white shadow-lg"
+      className="pointer-events-none fixed z-[60] rounded-lg border border-border bg-card px-3 py-2 text-xs leading-[1.15rem] text-foreground shadow-lg"
       style={{ left, top, maxWidth: width }}
       role="tooltip"
     >

@@ -41,19 +41,31 @@ export type SandboxTelemetry = {
   at: string;
 };
 
-/** When SANDBOX_HUB_URL is set, this app forwards sandbox calls there. The hub app sets SANDBOX_HUB_SELF=1. */
+export function inboxToken() {
+  return process.env.SANDBOX_HUB_TOKEN || "ta-inbox-7f3c9a2e6b14";
+}
+
+function requestHost(request: Request) {
+  return (request.headers.get("x-forwarded-host") || request.headers.get("host") || new URL(request.url).host).split(",")[0].trim().split(":")[0];
+}
+
+/** Notes and speed from this app are filed into Tower Intelligence. Reading stays here. */
 export async function proxyHub(request: Request) {
-  const hub = process.env.SANDBOX_HUB_URL?.replace(/\/$/, "");
-  if (!hub || process.env.SANDBOX_HUB_SELF === "1") return null;
-  const url = new URL(request.url);
-  const headers = new Headers();
-  if (process.env.SANDBOX_HUB_TOKEN) headers.set("x-sandbox-token", process.env.SANDBOX_HUB_TOKEN);
+  if (process.env.SANDBOX_HUB_SELF === "1") return null;
   const method = request.method.toUpperCase();
-  if (method !== "GET" && method !== "HEAD") headers.set("content-type", "application/json");
+  if (method === "GET" || method === "HEAD") return null;
+  const host = requestHost(request);
+  if (!process.env.SANDBOX_HUB_URL && (host === "localhost" || host === "127.0.0.1")) return null;
+  const hub = (process.env.SANDBOX_HUB_URL || "https://estimator.towerarctic.ca").replace(/\/$/, "");
+  const url = new URL(request.url);
+  if (hub === `${url.protocol}//${host}`) return null;
+  const headers = new Headers();
+  headers.set("x-sandbox-token", inboxToken());
+  headers.set("content-type", "application/json");
   const res = await fetch(`${hub}${url.pathname}${url.search}`, {
     method,
     headers,
-    body: method === "GET" || method === "HEAD" ? undefined : await request.text(),
+    body: await request.text(),
   });
   return new Response(await res.text(), {
     status: res.status,

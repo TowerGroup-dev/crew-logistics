@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Plus, UserPlus, X } from "lucide-react";
 import { CREW_ROLE_ORDER } from "@/lib/crew-schedule";
 import { cn } from "@/lib/cn";
+import { SearchBox } from "@/components/search-box";
 
 export type RoleAddCandidate = {
   id: string;
@@ -93,11 +94,11 @@ export function CrewRoleAddDialog({
         {mode === "pick" ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="border-b border-border px-4 py-2">
-              <input
+              <SearchBox
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={setQuery}
                 placeholder="Search name or role"
-                className="h-9 w-full rounded-lg border border-input bg-card px-2 text-sm"
+                className="h-9 rounded-lg border border-input bg-card px-2 text-sm"
                 autoFocus
               />
             </div>

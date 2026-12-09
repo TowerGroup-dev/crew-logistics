@@ -49,7 +49,7 @@ function typeNote(journeyType: JourneyType) {
   return "home to site";
 }
 
-/** Compact calendar travel editor — Excel-simple, any From/To, optional stops. */
+/** Compact calendar travel editor  -  Excel-simple, any From/To, optional stops. */
 export function CrewJourneyPlanner({
   personName,
   person,
@@ -76,7 +76,7 @@ export function CrewJourneyPlanner({
   /** Always From → To. Prefer explicit props; site is context only. */
   initialFrom?: string;
   initialTo?: string;
-  /** Camp near this day (stay colour) — fills From or To by direction, never both. */
+  /** Camp near this day (stay colour)  -  fills From or To by direction, never both. */
   initialSite?: string;
   initialDirection?: FlightDirection;
   initialStops?: string[];
@@ -85,7 +85,7 @@ export function CrewJourneyPlanner({
   initialOvernightHub?: string;
   initialNotes?: string;
   bookingId?: string;
-  /** Past journeys — used only for optional route suggestions. */
+  /** Past journeys  -  used only for optional route suggestions. */
   flightBook?: FlightBook;
   onApply: (plan: JourneyPlannerApply) => void;
   onDelete?: () => void;

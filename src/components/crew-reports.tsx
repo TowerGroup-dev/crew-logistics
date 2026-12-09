@@ -19,6 +19,7 @@ import {
 import type { RotationBook } from "@/lib/crew-rotations";
 import { sortSitesForDisplay, type CrewSite } from "@/lib/crew-sites";
 import { cn } from "@/lib/cn";
+import { SearchBox } from "@/components/search-box";
 import type { FlightBook } from "@/lib/crew-flights";
 import { opsFor, type CrewOpsBook } from "@/lib/crew-ops";
 import { siteLabel, type CrewPerson, type CrewSnapshot } from "@/lib/crew-schedule";
@@ -268,7 +269,7 @@ export function CrewMonthlyReportPanel({
     <div className="crew-report space-y-8 p-4 sm:p-6" data-print-root>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-[0.14em] text-primary">Tower Arctic LTD. · Crew report</p>
+          <p className="text-xs font-semibold tracking-[0.14em] text-primary"><span className="uppercase">Tower Arctic LTD.</span> · Crew report</p>
           <h2 className="mt-1 font-heading text-2xl tracking-tight">{summary.label} operations</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Report updated · {formatMedium(todayInZone())} · {formatMedium(summary.from)} to{" "}
@@ -318,7 +319,7 @@ export function CrewMonthlyReportPanel({
 
       <ReportSection
         title="Staffing outlook"
-        note="Daily headcount for the next 30 days. Dashed line is this period’s average — a simple planning target."
+        note="Daily headcount for the next 30 days. Dashed line is this period’s average  -  a simple planning target."
       >
         <StaffingOutlookChart outlook={outlook} />
       </ReportSection>
@@ -650,7 +651,7 @@ function MonthComparison({ current, prior }: { current: PeriodSummary; prior: Pe
             <li key={row.label} className="flex items-baseline justify-between gap-4 tabular-nums">
               <span className="text-muted-foreground">{row.label}</span>
               <span className={cn("font-semibold", flat ? "text-muted-foreground" : up ? "text-sky-800" : "text-amber-800")}>
-                {flat ? "—" : `${up ? "↑" : "↓"} ${row.format(row.value)}`}
+                {flat ? " - " : `${up ? "↑" : "↓"} ${row.format(row.value)}`}
               </span>
             </li>
           );
@@ -687,7 +688,7 @@ function ActionItemsPanel({
         </p>
       </div>
       {!openItems.length ? (
-        <p className="px-4 py-5 text-sm text-emerald-800 sm:px-5">Nothing outstanding — bookings are complete for this period.</p>
+        <p className="px-4 py-5 text-sm text-emerald-800 sm:px-5">Nothing outstanding  -  bookings are complete for this period.</p>
       ) : (
         <div className="grid gap-0 lg:grid-cols-2">
           <ActionGroup
@@ -885,10 +886,10 @@ function PlanningLogPanel({
       <div className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3 print:hidden">
         <label className="grid min-w-[12rem] flex-1 gap-1 text-sm">
           <span className="text-xs text-muted-foreground">Search employee or detail</span>
-          <input
+          <SearchBox
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Name or text…"
+            onChange={setQuery}
+            placeholder="Name or text"
             className="h-9 rounded-lg border border-input bg-card px-2.5 text-sm"
           />
         </label>

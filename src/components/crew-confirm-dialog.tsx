@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 
-/** In-app yes/no — replaces window.confirm so the browser dialog never pops. */
+/** In-app yes/no  -  replaces window.confirm so the browser dialog never pops. */
 export function CrewConfirmDialog({
   title,
   message,
@@ -29,7 +29,7 @@ export function CrewConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-md rounded-2xl bg-card p-5 shadow-2xl"
+        className="w-full max-w-md rounded-[16px] border border-[#e6ebf2] bg-white p-6 font-sans text-[#1b2433] shadow-[0_16px_40px_rgba(15,23,42,0.12)]"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <p className="text-lg font-semibold tracking-tight">{title}</p>
@@ -38,7 +38,7 @@ export function CrewConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="h-9 rounded-lg border border-input px-3 text-sm font-medium hover:bg-muted"
+            className="h-10 rounded-[8px] px-3 text-sm font-medium text-[#1b2433] hover:bg-[#f4f6f9]"
           >
             {cancelLabel}
           </button>
@@ -47,10 +47,8 @@ export function CrewConfirmDialog({
             autoFocus
             onClick={onConfirm}
             className={cn(
-              "h-9 rounded-lg px-3 text-sm font-semibold",
-              danger
-                ? "bg-rose-700 text-white hover:bg-rose-800"
-                : "bg-stone-900 text-white hover:bg-stone-800",
+              "h-10 rounded-[8px] px-4 text-sm font-medium text-white",
+              danger ? "bg-rose-700 hover:bg-rose-800" : "bg-[#1b2433]",
             )}
           >
             {confirmLabel}
