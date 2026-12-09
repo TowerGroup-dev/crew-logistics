@@ -1,18 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, readSession } from "@/lib/crew-auth";
+import { isPublicCrewPath } from "@/lib/public-paths";
+
+function continueWithPath(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  headers.set("x-pathname", request.nextUrl.pathname);
+  return NextResponse.next({ request: { headers } });
+}
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (
-    pathname === "/sign-in" ||
-    pathname.startsWith("/api/auth/") ||
-    pathname.startsWith("/api/briefing/cron") ||
-    pathname.startsWith("/api/powerbi") ||
-    pathname === "/icon" ||
-    pathname.startsWith("/icon/") ||
-    pathname === "/favicon.ico"
-  ) {
-    return NextResponse.next();
+  if (isPublicCrewPath(pathname)) {
+    return continueWithPath(request);
   }
 
   const session = readSession(request.cookies.get(SESSION_COOKIE)?.value);
@@ -26,7 +25,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  return NextResponse.next();
+  return continueWithPath(request);
 }
 
 export const config = {
