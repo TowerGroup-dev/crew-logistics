@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   CalendarClock,
   CalendarPlus,
@@ -1221,6 +1222,13 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
   }, [canEdit]);
   const [rowMenu, setRowMenu] = useState<RowMenu | null>(null);
   const [roleHiddenOpen, setRoleHiddenOpen] = useState<string | null>(null);
+  const hiddenMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const hiddenMenuRef = useRef<HTMLDivElement | null>(null);
+  const [hiddenMenuBox, setHiddenMenuBox] = useState<{
+    top: number;
+    left: number;
+    maxHeight: number;
+  } | null>(null);
   const [journeyPlanner, setJourneyPlanner] = useState<{
     personId: string;
     personName: string;
@@ -1898,6 +1906,65 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
     [seeMoreGroups],
   );
   const [seeMoreOpen, setSeeMoreOpen] = useState(false);
+  const openHiddenPeople = useMemo(() => {
+    if (!roleHiddenOpen) return [];
+    const group = groups.find((item) => item.role === roleHiddenOpen);
+    return (hiddenPeople || []).filter(
+      (row) =>
+        normalizeRole(row.role || "") === roleHiddenOpen ||
+        (!row.role && Boolean(group?.people.some((person) => person.id === row.id && hiddenIdSet.has(row.id)))),
+    );
+  }, [groups, hiddenIdSet, hiddenPeople, roleHiddenOpen]);
+
+  // The hidden list sits in a sticky role bar. Portal it to the page so the next
+  // role banner cannot paint over it, and flip it up when the bar is near the bottom.
+  useLayoutEffect(() => {
+    if (!roleHiddenOpen) {
+      setHiddenMenuBox(null);
+      return;
+    }
+    const place = () => {
+      const btn = hiddenMenuBtnRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      if (rect.bottom < 8 || rect.top > window.innerHeight - 8) {
+        setRoleHiddenOpen(null);
+        return;
+      }
+      const pad = 8;
+      const gap = 4;
+      const width = Math.min(224, window.innerWidth - pad * 2);
+      const natural = hiddenMenuRef.current?.scrollHeight || 240;
+      const spaceBelow = window.innerHeight - pad - (rect.bottom + gap);
+      const spaceAbove = rect.top - gap - pad;
+      const openUp = spaceBelow < Math.min(natural, 180) && spaceAbove > spaceBelow;
+      const room = Math.max(120, openUp ? spaceAbove : spaceBelow);
+      const maxHeight = Math.min(natural, room, window.innerHeight - pad * 2);
+      const height = Math.min(natural, maxHeight);
+      let top = openUp ? rect.top - gap - height : rect.bottom + gap;
+      top = Math.max(pad, Math.min(top, window.innerHeight - pad - height));
+      let left = rect.right - width;
+      left = Math.max(pad, Math.min(left, window.innerWidth - pad - width));
+      setHiddenMenuBox((prev) => {
+        if (prev && prev.top === top && prev.left === left && prev.maxHeight === maxHeight) return prev;
+        return { top, left, maxHeight };
+      });
+    };
+    place();
+    const raf = requestAnimationFrame(place);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setRoleHiddenOpen(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [roleHiddenOpen, openHiddenPeople.length]);
 
   function openDay(personId: string, iso: string) {
     if (onOpenDay) onOpenDay(personId, iso);
@@ -3133,6 +3200,7 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
                                     event.stopPropagation();
                                     setRowMenu(null);
                                     closeCellMenu();
+                                    hiddenMenuBtnRef.current = event.currentTarget;
                                     setRoleHiddenOpen((open) => (open === group.role ? null : group.role));
                                   }}
                                   className="inline-flex items-center gap-1 rounded-md bg-slate-300/70 px-1.5 py-0.5 text-xs font-semibold text-slate-800 hover:bg-slate-300"
@@ -3147,60 +3215,6 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
                                     aria-hidden
                                   />
                                 </button>
-                                {roleHiddenOpen === group.role ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      aria-label="Close hidden list"
-                                      className="fixed inset-0 z-40 cursor-default"
-                                      onClick={() => setRoleHiddenOpen(null)}
-                                    />
-                                    <div
-                                      role="menu"
-                                      className="absolute right-0 top-full z-50 mt-1 w-56 rounded-xl border border-border bg-card p-1 shadow-xl"
-                                    >
-                                      <p className="px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                        Hidden · {roleSectionTitle(group.role)}
-                                      </p>
-                                      <div className="max-h-48 overflow-y-auto">
-                                        {hiddenInRole.map((person) => (
-                                          <button
-                                            key={person.id}
-                                            type="button"
-                                            role="menuitem"
-                                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium hover:bg-muted"
-                                            onClick={() => {
-                                              onShowPerson(person.id, group.role);
-                                              showFlash(`Shown · ${person.name}`);
-                                              if (hiddenInRole.length <= 1) setRoleHiddenOpen(null);
-                                            }}
-                                          >
-                                            <Eye className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                                            <span className="min-w-0 truncate">{person.name}</span>
-                                          </button>
-                                        ))}
-                                      </div>
-                                      {hiddenInRole.length > 1 ? (
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          className="mt-0.5 flex w-full items-center rounded-lg px-2.5 py-2 text-left text-sm font-medium text-primary hover:bg-muted"
-                                          onClick={() => {
-                                            hiddenInRole.forEach((person) =>
-                                              onShowPerson(person.id, group.role),
-                                            );
-                                            setRoleHiddenOpen(null);
-                                            showFlash(
-                                              `Unhidden · ${hiddenInRole.length} ${roleSectionTitle(group.role)}`,
-                                            );
-                                          }}
-                                        >
-                                          Show all {hiddenInRole.length}
-                                        </button>
-                                      ) : null}
-                                    </div>
-                                  </>
-                                ) : null}
                               </div>
                             ) : null}
                           </div>
@@ -3592,6 +3606,69 @@ export const CrewMonthGrid = memo(function CrewMonthGrid({
           </div>
         </div>
       </div>
+
+      {roleHiddenOpen && onShowPerson && openHiddenPeople.length
+        ? createPortal(
+            <>
+              <button
+                type="button"
+                aria-label="Close hidden list"
+                className="fixed inset-0 z-[79] cursor-default"
+                onClick={() => setRoleHiddenOpen(null)}
+              />
+              <div
+                ref={hiddenMenuRef}
+                role="menu"
+                className="fixed z-[80] flex w-56 flex-col overflow-hidden rounded-xl border border-border bg-card p-1 shadow-xl"
+                style={{
+                  top: hiddenMenuBox?.top ?? -9999,
+                  left: hiddenMenuBox?.left ?? -9999,
+                  maxHeight: hiddenMenuBox?.maxHeight,
+                  visibility: hiddenMenuBox ? "visible" : "hidden",
+                }}
+              >
+                <p className="shrink-0 px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Hidden · {roleSectionTitle(roleHiddenOpen)}
+                </p>
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  {openHiddenPeople.map((person) => (
+                    <button
+                      key={person.id}
+                      type="button"
+                      role="menuitem"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium hover:bg-muted"
+                      onClick={() => {
+                        onShowPerson(person.id, roleHiddenOpen);
+                        showFlash(`Shown · ${person.name}`);
+                        if (openHiddenPeople.length <= 1) setRoleHiddenOpen(null);
+                      }}
+                    >
+                      <Eye className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="min-w-0 truncate">{person.name}</span>
+                    </button>
+                  ))}
+                </div>
+                {openHiddenPeople.length > 1 ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mt-0.5 flex w-full shrink-0 items-center rounded-lg px-2.5 py-2 text-left text-sm font-medium text-primary hover:bg-muted"
+                    onClick={() => {
+                      openHiddenPeople.forEach((person) => onShowPerson(person.id, roleHiddenOpen));
+                      setRoleHiddenOpen(null);
+                      showFlash(
+                        `Unhidden · ${openHiddenPeople.length} ${roleSectionTitle(roleHiddenOpen)}`,
+                      );
+                    }}
+                  >
+                    Show all {openHiddenPeople.length}
+                  </button>
+                ) : null}
+              </div>
+            </>,
+            document.body,
+          )
+        : null}
 
       {rowMenu ? (
         <div
